@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>סימולטור הדרכה 3D: Streamlight TLR-8® X G | Glock 19 דור 3</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Heebo Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Heebo', 'system-ui', 'sans-serif'] },
+                    colors: {
+                        obsidian: '#0b0f17',
+                        panel: '#111827',
+                        panelLight: '#182235',
+                        laser: { DEFAULT: '#22c55e', bright: '#4ade80' }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Heebo', system-ui, sans-serif;
+            background-color: #0b0f17;
+            color: #f1f5f9;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .ltr {
+            direction: ltr;
+            unicode-bidi: isolate;
+            display: inline-block;
+        }
+
+        /* Prevent accidental scroll while orbiting 3D canvas on mobile */
+        #threeCanvas {
+            touch-action: none;
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Tactical Blueprint Grid */
+        .blueprint-bg {
+            background-color: #070b12;
+            background-image:
+                linear-gradient(to right, rgba(51, 65, 85, 0.16) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(51, 65, 85, 0.16) 1px, transparent 1px),
+                linear-gradient(to right, rgba(34, 197, 94, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(34, 197, 94, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+        }
+
+        /* Mobile-First Layout: Fixed top stage (39vh) + independent scrollable controls */
+        @media (max-width: 767px) {
+            body {
+                height: 100dvh;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+            }
+            #appMain {
+                flex: 1 1 0;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                padding: 0 !important;
+            }
+            #stageWrapper {
+                height: 39vh;
+                min-height: 225px;
+                max-height: 350px;
+                flex-shrink: 0;
+                border-radius: 0 !important;
+                border-left: none !important;
+                border-right: none !important;
+            }
+            #controlsWrapper {
+                flex: 1 1 0;
+                min-height: 0;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                padding: 12px 14px 82px 14px;
+            }
+        }
+
+        /* Desktop Layout */
+        @media (min-width: 768px) {
+            #stageWrapper {
+                height: calc(100vh - 155px);
+                min-height: 520px;
+            }
+            #controlsWrapper {
+                max-height: calc(100vh - 155px);
+                overflow-y: auto;
+            }
+        }
+
+        /* Custom Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #1e293b;
+            height: 8px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #22c55e;
+            border: 3px solid #0b0f17;
+            box-shadow: 0 0 12px rgba(34, 197, 94, 0.7);
+            cursor: pointer;
+        }
+
+        /* Clean Recording Mode */
+        body.recording-mode #appHeader,
+        body.recording-mode #mobileBottomNav,
+        body.recording-mode .hide-in-rec {
+            display: none !important;
+        }
+
+        /* Fullscreen Certificate Mode */
+        body.cert-fullscreen #appHeader,
+        body.cert-fullscreen #appMain,
+        body.cert-fullscreen #mobileBottomNav {
+            display: none !important;
+        }
+
+        /* Subtle Scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b0f17; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+        /* Spinner Animation */
+        @keyframes spin360 {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .spinner-ring {
+            animation: spin360 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-obsidian text-slate-100 selection:bg-green-500/30">
+
+    <!-- ==================== HEADER ==================== -->
+    <header id="appHeader" class="bg-[#0e1420]/95 border-b border-slate-800/90 sticky top-0 z-40 backdrop-blur-md shrink-0">
+        <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <!-- Title & Mode Badge -->
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-sm sm:text-lg font-black text-white truncate">
+                            <span class="ltr text-green-400">TLR-8® X G</span>
+                            <span class="text-slate-500 mx-1">|</span>
+                            <span class="ltr text-slate-200">Glock 19</span> דור 3
+                        </h1>
+                        <span id="modeBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-green-500/15 text-green-400 border border-green-500/30">
+                            מסלול לוחם (מודרך)
+                        </span>
+                    </div>
+                    <!-- Guided Progress Bar -->
+                    <div class="flex items-center gap-2 mt-1">
+                        <div class="w-28 sm:w-44 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="globalProgressFill" class="h-full bg-green-500 transition-all duration-500" style="width: 0%;"></div>
+                        </div>
+                        <span id="globalProgressText" class="text-[10px] font-mono text-slate-400">0/5 הושלמו</span>
+                    </div>
+                </div>
+
+                <!-- Header Action Buttons -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <!-- Mute Toggle -->
+                    <button onclick="toggleAudio()" id="btnAudio" title="שמע" class="min-h-[38px] min-w-[38px] px-2 rounded-xl bg-panelLight hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center justify-center transition cursor-pointer">
+                        <span id="audioIcon">🔊</span>
+                    </button>
+                    <!-- Reset Progress -->
+                    <button onclick="openResetModal()" title="איפוס התקדמות" class="min-h-[38px] px-2 sm:px-2.5 rounded-xl bg-panelLight hover:bg-red-500/15 border border-slate-700 hover:border-red-500/50 text-slate-300 hover:text-red-300 text-[11px] font-bold transition cursor-pointer">
+                        ↺ <span class="hidden sm:inline">איפוס</span>
+                    </button>
+                    <!-- Spec Drawer -->
+                    <button onclick="toggleSpecDrawer(true)" class="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-panelLight hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] sm:text-xs font-bold transition cursor-pointer">
+                        מפרט
+                    </button>
+                    <!-- Recording Mode (Visible ONLY in Instructor Mode) -->
+                    <button onclick="startRecordingMode()" id="btnRecMode" class="hidden min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 text-[11px] sm:text-xs font-bold transition cursor-pointer">
+                        ● הקלטה
+                    </button>
+                    <!-- Instructor PIN / Return to Guided -->
+                    <button onclick="handleInstructorBtn()" id="btnInstructor" class="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] sm:text-xs font-bold transition cursor-pointer">
+                        🔒 מדריך
+                    </button>
+                </div>
+            </div>
+
+            <!-- Desktop 5-Chapter Tabs -->
+            <nav class="hidden md:grid grid-cols-5 gap-1.5 mt-2.5 pt-2 border-t border-slate-800/80" id="desktopNav"></nav>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN SPLIT WORKSPACE ==================== -->
+    <main id="appMain" class="max-w-[1440px] w-full mx-auto md:px-5 md:py-4 md:grid md:grid-cols-12 md:gap-4 flex-1">
+
+        <!-- LEFT/TOP: INTERACTIVE 3D / FALLBACK / ZEROING STAGE -->
+        <section id="stageWrapper" class="md:col-span-7 lg:col-span-8 blueprint-bg md:rounded-2xl border border-slate-800 relative overflow-hidden flex flex-col">
+
+            <!-- 3D Three.js + 2D Fallback Stage (Chapters 1, 2, 3, 5) -->
+            <div id="stage3D" class="relative w-full h-full">
+                <!-- Three.js Canvas -->
+                <canvas id="threeCanvas"></canvas>
+
+                <!-- Loading Overlay while Three.js loads -->
+                <div id="threeLoadingOverlay" class="absolute inset-0 z-20 bg-[#070b12]/95 flex flex-col items-center justify-center p-4 space-y-3">
+                    <div class="w-10 h-10 rounded-full border-4 border-slate-700 border-t-green-500 spinner-ring"></div>
+                    <div class="text-sm font-extrabold text-green-400">טוען מודל תלת-ממד...</div>
+                    <div class="text-[11px] text-slate-400">מכין שרטוט CAD של Glock 19 דור 3 + TLR-8® X G</div>
+                </div>
+
+                <!-- Weak Network / Offline 2D SVG Fallback Container -->
+                <div id="fallback2DContainer" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center p-3">
+                    <!-- Status Banner -->
+                    <div class="absolute top-2 inset-x-2 z-20 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/50 backdrop-blur-sm">
+                        <span class="text-[11px] font-bold text-amber-200">⚠ רשת חלשה / אין חיבור – מוצגת תצוגה דו-ממדית (מצב גיבוי)</span>
+                        <button onclick="retryLoadThree()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-obsidian text-[10px] font-black shrink-0 cursor-pointer">
+                            נסה לטעון שוב 3D
+                        </button>
+                    </div>
+
+                    <!-- Detailed Technical 2D SVG Diagram -->
+                    <svg id="fallbackSvg" viewBox="0 0 600 320" class="w-full h-full max-h-[280px] md:max-h-[430px] select-none mt-4">
+                        <defs>
+                            <linearGradient id="fbSlideGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#334155"/>
+                                <stop offset="100%" stop-color="#1e293b"/>
+                            </linearGradient>
+                            <linearGradient id="fbLedCone" x1="1" y1="0.5" x2="0" y2="0.5">
+                                <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.45"/>
+                                <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0"/>
+                            </linearGradient>
+                        </defs>
+
+                        <!-- Beams (Dynamic) -->
+                        <polygon id="fbLedBeam" points="148,155 10,95 10,215" fill="url(#fbLedCone)" opacity="0"/>
+                        <line id="fbLaserBeam" x1="180" y1="210" x2="10" y2="210" stroke="#4ade80" stroke-width="3" opacity="0"/>
+
+                        <!-- Glock 19 Gen 3 -->
+                        <g id="fbGlock">
+                            <!-- Slide -->
+                            <rect x="160" y="55" width="310" height="58" rx="4" fill="url(#fbSlideGrad)" stroke="#64748b" stroke-width="1.5"/>
+                            <!-- Rear Serrations -->
+                            <g stroke="#475569" stroke-width="2">
+                                <line x1="415" y1="62" x2="415" y2="106"/><line x1="424" y1="62" x2="424" y2="106"/>
+                                <line x1="433" y1="62" x2="433" y2="106"/><line x1="442" y1="62" x2="442" y2="106"/>
+                            </g>
+                            <!-- Front & Rear Sights -->
+                            <rect x="172" y="45" width="12" height="10" fill="#cbd5e1"/>
+                            <rect x="448" y="44" width="16" height="11" fill="#cbd5e1"/>
+                            <!-- Frame & Gen 3 Rail -->
+                            <path d="M165,113 L465,113 L485,155 L465,285 L385,285 L402,175 L315,175 L315,148 L165,148 Z" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+                            <!-- Rail Slot -->
+                            <rect x="215" y="142" width="22" height="6" fill="#334155"/>
+                            <!-- Trigger Guard -->
+                            <path d="M315,148 L315,198 L392,198 L398,175" fill="none" stroke="#475569" stroke-width="6" stroke-linejoin="round"/>
+                            <text x="315" y="88" fill="#94a3b8" font-size="12" font-weight="bold" text-anchor="middle">GLOCK 19 GEN 3</text>
+                        </g>
+
+                        <!-- Streamlight TLR-8 X G -->
+                        <g id="fbTlrGroup" transform="translate(0, 0)">
+                            <!-- UNIV-1 Rail Key -->
+                            <rect id="fbUniv1" x="214" y="146" width="24" height="16" rx="2" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.2"/>
+                            <!-- Main Aluminum Body -->
+                            <rect x="180" y="162" width="120" height="44" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+                            <!-- Tension Screw + Spring + E-Clip -->
+                            <rect x="208" y="156" width="36" height="12" rx="3" fill="#94a3b8"/>
+                            <path id="fbSpring" d="M214,154 L218,170 L222,154 L226,170 L230,154" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
+                            <circle id="fbEclip" cx="248" cy="162" r="7" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="32 10"/>
+                            <!-- Upper LED Face Cap -->
+                            <g id="fbHead">
+                                <rect x="148" y="160" width="34" height="44" rx="4" fill="#0f172a" stroke="#94a3b8" stroke-width="1.5"/>
+                                <rect x="144" y="164" width="6" height="36" rx="2" fill="#bae6fd"/>
+                            </g>
+                            <!-- Lower Green Laser Housing -->
+                            <rect x="180" y="204" width="98" height="22" rx="4" fill="#064e3b" stroke="#22c55e" stroke-width="1.5"/>
+                            <circle cx="182" cy="215" r="4" fill="#4ade80"/>
+                            <!-- Left-Side Zeroing Screws (U/D & L/R) -->
+                            <circle cx="212" cy="215" r="4.5" fill="#fbbf24" stroke="#0b0f17" stroke-width="1"/>
+                            <circle cx="242" cy="215" r="4.5" fill="#4ade80" stroke="#0b0f17" stroke-width="1"/>
+                            <!-- Rear Ambidextrous Switches -->
+                            <rect x="298" y="166" width="22" height="28" rx="3" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
+                            <!-- Labels -->
+                            <text x="160" y="246" fill="#bae6fd" font-size="10" font-weight="bold" text-anchor="middle">LED 500lm</text>
+                            <text x="230" y="246" fill="#4ade80" font-size="10" font-weight="bold" text-anchor="middle">לייזר ירוק + ברגי U/D L/R</text>
+                            <text x="325" y="184" fill="#cbd5e1" font-size="10" font-weight="bold">מתגים</text>
+                        </g>
+                    </svg>
+                </div>
+
+                <!-- Floating Top-Right Status Pill -->
+                <div class="absolute top-2.5 right-2.5 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none">
+                    <span id="stageStatusPill" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#090d14]/85 text-green-400 border border-green-500/35 backdrop-blur-sm">
+                        תצוגה פרוסה 3D • גרור לסיבוב
+                    </span>
+                </div>
+
+                <!-- Floating Top-Left Camera / Focus Reset -->
+                <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+                    <button onclick="resetCameraView()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#090d14]/85 hover:bg-slate-800 text-slate-200 border border-slate-700 backdrop-blur-sm cursor-pointer">
+                        איפוס זווית
+                    </button>
+                </div>
+
+                <!-- Floating High-Loss Part Badges (Visible in Ch1 Exploded View) -->
+                <div id="explodedBadges" class="absolute bottom-2.5 inset-x-2.5 z-10 flex flex-wrap justify-center gap-1.5">
+                    <button onclick="focusHighLossPart('eclip')" id="hl-btn-eclip" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-red-500/20 hover:bg-red-500/35 border border-red-500/60 text-red-200 backdrop-blur-sm transition cursor-pointer">
+                        ⚠ טבעת E-Clip
+                    </button>
+                    <button onclick="focusHighLossPart('spring')" id="hl-btn-spring" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-sky-500/20 hover:bg-sky-500/35 border border-sky-500/60 text-sky-200 backdrop-blur-sm transition cursor-pointer">
+                        ⚠ קפיץ הבורג
+                    </button>
+                    <button onclick="focusHighLossPart('univ1')" id="hl-btn-univ1" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/60 text-amber-200 backdrop-blur-sm transition cursor-pointer">
+                        ⚠ מתאם UNIV-1
+                    </button>
+                </div>
+
+                <!-- Bottom Hint -->
+                <div id="stageHintBottom" class="hidden absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-[#090d14]/80 text-slate-300 border border-slate-700/80 pointer-events-none">
+                    גרור באצבע/עכבר לסיבוב 360°
+                </div>
+            </div>
+
+            <!-- 15m Zeroing Target + Mechanical Offset Stage (Chapter 4) -->
+            <div id="stageZero" class="hidden relative w-full h-full flex flex-col items-center justify-center p-3">
+                <div class="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
+                    <span id="zeroStatusBadge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40">דורש איפוס (15 מ׳)</span>
+                </div>
+                <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+                    <button onclick="setCh4StageView('zero')" id="btnViewZero" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-green-600 text-white cursor-pointer">מטרת איפוס 15 מ׳</button>
+                    <button onclick="setCh4StageView('offset')" id="btnViewOffset" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">גרף היסט 0–30 מ׳</button>
+                </div>
+
+                <!-- 15m Zeroing Target SVG -->
+                <svg id="zeroTargetSvg" viewBox="0 0 300 300" class="w-full h-full max-h-[290px] md:max-h-[410px] select-none mt-4">
+                    <circle cx="150" cy="150" r="134" fill="#0b111d" stroke="#334155" stroke-width="1.5"/>
+                    <circle cx="150" cy="150" r="96" fill="none" stroke="#334155" stroke-width="1"/>
+                    <circle cx="150" cy="150" r="60" fill="none" stroke="#475569" stroke-width="1"/>
+                    <circle cx="150" cy="150" r="26" fill="rgba(34,197,94,0.09)" stroke="#64748b" stroke-width="1.5"/>
+                    <circle cx="150" cy="150" r="7" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+                    <line x1="150" y1="10" x2="150" y2="290" stroke="#334155" stroke-width="1" stroke-dasharray="4 4"/>
+                    <line x1="10" y1="150" x2="290" y2="150" stroke="#334155" stroke-width="1" stroke-dasharray="4 4"/>
+                    <!-- Jam diagonal indicator -->
+                    <line id="zeroJamLine" x1="150" y1="150" x2="150" y2="150" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="4 3" opacity="0"/>
+                    <!-- Shot Group -->
+                    <g id="zeroShotGroup"></g>
+                    <!-- Laser Dot (POA at center) -->
+                    <circle cx="150" cy="150" r="5" fill="#4ade80" stroke="#ffffff" stroke-width="1.2"/>
+                </svg>
+
+                <!-- Mechanical Offset Trajectory SVG (0-30m) -->
+                <svg id="offsetChartSvg" viewBox="0 0 460 220" class="hidden w-full h-full max-h-[290px] md:max-h-[380px] select-none mt-4">
+                    <rect x="20" y="20" width="420" height="165" rx="8" fill="#0b111d" stroke="#334155" stroke-width="1.2"/>
+                    <!-- ±5cm Practical Window -->
+                    <rect x="20" y="65" width="420" height="75" fill="rgba(34,197,94,0.06)"/>
+                    <text x="430" y="78" fill="#4ade80" font-size="10" text-anchor="end">חלון פגיעה מעשי ±5 ס״מ</text>
+                    <!-- Laser Beam Line (straight) -->
+                    <line x1="35" y1="103" x2="430" y2="103" stroke="#22c55e" stroke-width="2.5"/>
+                    <!-- Bullet Trajectory Line (crosses at 15m -> x=232) -->
+                    <line x1="35" y1="68" x2="430" y2="142" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>
+                    <!-- 15m Zero Intersection -->
+                    <circle cx="232" cy="103" r="5.5" fill="#22c55e" stroke="#ffffff" stroke-width="1.5"/>
+                    <text x="232" y="198" fill="#4ade80" font-size="11" font-weight="bold" text-anchor="middle">15 מ׳ (איפוס)</text>
+                    <text x="45" y="198" fill="#94a3b8" font-size="10" text-anchor="middle">0 מ׳</text>
+                    <text x="420" y="198" fill="#94a3b8" font-size="10" text-anchor="middle">30 מ׳</text>
+                    <!-- Dynamic Distance Marker -->
+                    <line id="offsetMarkerLine" x1="232" y1="22" x2="232" y2="183" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 3"/>
+                    <circle id="offsetBulletDot" cx="232" cy="103" r="6" fill="#f59e0b" stroke="#0b0f17" stroke-width="1.5"/>
+                </svg>
+            </div>
+        </section>
+
+        <!-- RIGHT/BOTTOM: SCROLLABLE MISSION & CONTROLS PANEL -->
+        <section id="controlsWrapper" class="md:col-span-5 lg:col-span-4 bg-panel md:rounded-2xl border-t md:border border-slate-800 md:p-4 space-y-4">
+
+            <!-- ================= CHAPTER 1 CONTROLS ================= -->
+            <div id="ctrl-1" class="ctrl-panel space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold text-green-400">פרק 1 מתוך 5</span>
+                        <h2 class="text-base sm:text-lg font-black text-white">מבנה 3D, תצוגה פרוסה וחלקים קריטיים</h2>
+                    </div>
+                    <span id="m1-done-badge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-green-600 text-white shrink-0">הושלם ✓</span>
+                </div>
+
+                <!-- Mission Box -->
+                <div class="rounded-xl bg-green-500/10 border border-green-500/30 p-3 text-xs space-y-1.5">
+                    <div class="font-extrabold text-green-400">משימת הפרק (לפתיחת פרק 2):</div>
+                    <p class="text-slate-200">סקור את 3 החלקים בסיכון אובדן גבוה והחזר את התצוגה הפרוסה ל-0% (מורכב):</p>
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        <span id="chk-eclip" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ E-Clip</span>
+                        <span id="chk-spring" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ קפיץ הבורג</span>
+                        <span id="chk-univ1" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ מתאם UNIV-1</span>
+                        <span id="chk-assemble" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ הרכבה (0%)</span>
+                    </div>
+                </div>
+
+                <!-- Exploded Slider -->
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-3 space-y-2">
+                    <div class="flex items-center justify-between text-xs font-bold">
+                        <span class="text-slate-300">תצוגה פרוסה (<span class="ltr">Exploded View</span>)</span>
+                        <span id="explodeVal" class="font-mono text-green-400">75%</span>
+                    </div>
+                    <input type="range" id="explodeSlider" min="0" max="100" value="75" oninput="setExplodeFactor(this.value)" class="w-full">
+                    <div class="grid grid-cols-3 gap-1.5 pt-1">
+                        <button onclick="focusHighLossPart('all')" class="min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-200 cursor-pointer">מבט מלא</button>
+                        <button onclick="focusHighLossPart('laser')" class="min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-green-300 cursor-pointer">LED / לייזר</button>
+                        <button onclick="focusHighLossPart('shield')" class="min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-amber-300 cursor-pointer">נושא מגן דוד</button>
+                    </div>
+                </div>
+
+                <!-- Focused Part Info Card -->
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-3.5 space-y-2">
+                    <div id="partInfoTitle" class="text-sm font-extrabold text-white">לחץ על אחד מ-3 החלקים המודגשים מעלה</div>
+                    <p id="partInfoDesc" class="text-xs text-slate-300 leading-relaxed">
+                        ה-<span class="ltr">TLR-8® X G</span> משלב תאורת LED לבנה (500 לומן) וציין לייזר ירוק תחתון (<span class="ltr">510–530 nm</span>) ונותן מענה גם ללוחם שאינו יכול לרכוש כוונת בצורה אידיאלית (כגון <strong>נושא מגן דוד</strong>).
+                    </p>
+                    <div id="partInfoRd" class="rounded-lg bg-amber-500/10 border border-amber-500/35 p-2.5 text-[11px] text-amber-200">
+                        <strong class="text-amber-400">נוהל מחלקת מו״פ:</strong> שימוש בנרתיק מאושר בלבד. אין להחליף מתגים, מתאם <span class="ltr">UNIV-1</span> או לפרק <span class="ltr">E-Clip</span> ללא אישור מחלקת מו״פ.
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= CHAPTER 2 CONTROLS ================= -->
+            <div id="ctrl-2" class="ctrl-panel hidden space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold text-green-400">פרק 2 מתוך 5</span>
+                        <h2 class="text-base sm:text-lg font-black text-white">הרכבה מהצד, נעילה ומד מומנט (<span class="ltr">E-Clip</span>)</h2>
+                    </div>
+                    <span id="m2-done-badge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-green-600 text-white shrink-0">הושלם ✓</span>
+                </div>
+
+                <!-- Safety Gate -->
+                <div id="safetyGateBox" class="rounded-xl bg-red-500/10 border border-red-500/40 p-3 space-y-2">
+                    <div class="text-xs font-extrabold text-red-400">שער בטיחות מחייב לפני הרכבה:</div>
+                    <p class="text-xs text-slate-200">האקדח פרוק ובדוק, מחסנית בחוץ, הרכבה מהצד בלבד ללא מעבר ידיים מול הלוע.</p>
+                    <button onclick="confirmSafetyGate()" id="btnSafetyGate" class="w-full min-h-[44px] rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold transition cursor-pointer">
+                        מאשר: הנשק פרוק ובדוק ✓
+                    </button>
+                </div>
+
+                <!-- Torque Controls -->
+                <div id="torqueControls" class="opacity-45 pointer-events-none space-y-2.5 transition">
+                    <div class="text-xs font-bold text-slate-300">תרגל את מצבי הבורג המרכזי (בצע הידוק תקין בכוח אצבעות להשלמת הפרק):</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="setTorqueMode('overloosen')" class="min-h-[48px] px-2.5 py-2 rounded-xl bg-panelLight hover:bg-red-500/15 border border-slate-700 hover:border-red-500 text-xs font-bold text-slate-200 cursor-pointer">
+                            1. פתיחת יתר (כוח)
+                        </button>
+                        <button onclick="setTorqueMode('open')" class="min-h-[48px] px-2.5 py-2 rounded-xl bg-panelLight hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400 text-xs font-bold text-slate-200 cursor-pointer">
+                            2. פתיחה עד עצור + הצמדה
+                        </button>
+                        <button onclick="setTorqueMode('fingertight')" class="min-h-[48px] px-2.5 py-2 rounded-xl bg-green-600/20 hover:bg-green-600/35 border border-green-500/60 text-xs font-extrabold text-green-300 cursor-pointer">
+                            3. הידוק בכוח אצבעות ✓
+                        </button>
+                        <button onclick="setTorqueMode('overtighten')" class="min-h-[48px] px-2.5 py-2 rounded-xl bg-panelLight hover:bg-red-500/15 border border-slate-700 hover:border-red-500 text-xs font-bold text-slate-200 cursor-pointer">
+                            4. הידוק יתר (מברג)
+                        </button>
+                    </div>
+                    <div id="torqueFeedback" class="rounded-xl bg-panelLight border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
+                        אשר את שער הבטיחות למעלה כדי לתרגל הרכבה והידוק.
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= CHAPTER 3 CONTROLS ================= -->
+            <div id="ctrl-3" class="ctrl-panel hidden space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold text-green-400">פרק 3 מתוך 5</span>
+                        <h2 class="text-base sm:text-lg font-black text-white">תפעול ישיר, <span class="ltr">Strobe</span>, נצרה וסוללה</h2>
+                    </div>
+                    <span id="m3-done-badge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-green-600 text-white shrink-0">הושלם ✓</span>
+                </div>
+
+                <!-- Mission Checklist -->
+                <div class="rounded-xl bg-green-500/10 border border-green-500/30 p-3 text-xs space-y-1.5">
+                    <div class="font-extrabold text-green-400">משימות הפרק (לפתיחת פרק 4):</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <span id="chk-ops-safe" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ שחרור Safe-Off</span>
+                        <span id="chk-ops-press" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ הפעלת מתג</span>
+                        <span id="chk-ops-bat" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ החלפת CR123A (+)</span>
+                    </div>
+                </div>
+
+                <!-- Direct Ops Buttons -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button onmousedown="opsMomentary(true)" onmouseup="opsMomentary(false)" onmouseleave="opsMomentary(false)" ontouchstart="opsMomentary(true, event)" ontouchend="opsMomentary(false, event)"
+                        class="min-h-[46px] px-2 rounded-xl bg-panelLight hover:bg-slate-800 border border-slate-700 text-xs font-bold text-white cursor-pointer select-none">
+                        הפעלה רגעית (החזק)
+                    </button>
+                    <button onclick="opsToggleConst()" class="min-h-[46px] px-2 rounded-xl bg-panelLight hover:bg-slate-800 border border-slate-700 text-xs font-bold text-white cursor-pointer">
+                        הפעלה קבועה (הקשה)
+                    </button>
+                    <button onclick="opsCycleMode()" class="min-h-[46px] px-2 rounded-xl bg-green-600/20 hover:bg-green-600/30 border border-green-500/40 text-xs font-bold text-green-300 cursor-pointer">
+                        החלף מצב (<span id="opsModeTxt">אור+לייזר</span>)
+                    </button>
+                    <button onclick="opsToggleSafe()" id="btnSafeOff" class="min-h-[46px] px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-xs font-bold text-amber-300 cursor-pointer">
+                        נצרה: פעילה (שחרר)
+                    </button>
+                </div>
+
+                <!-- Strobe Practice -->
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-2.5 flex items-center justify-between gap-2">
+                    <div class="text-[11px] text-slate-300">
+                        <strong class="text-white">תכנות הבהוב (<span class="ltr">Strobe</span>):</strong> 9 הקשות (&lt;0.25 שנ׳) + החזקה ב-10
+                    </div>
+                    <button onclick="opsStrobeTap()" class="min-h-[40px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-sky-300 cursor-pointer shrink-0">
+                        הקש (<span id="strobeCount">0</span>/10)
+                    </button>
+                </div>
+
+                <!-- Front CR123A Swap -->
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-3 space-y-2">
+                    <div class="text-xs font-extrabold text-white">החלפת סוללת <span class="ltr text-green-400">CR123A</span> חד-פעמית (קדמית)</div>
+                    <p class="text-[11px] text-slate-400">ללא פירוק מהנשק וללא איבוד איפוס. אין להטעין לעולם!</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="swapBattery(false)" class="min-h-[44px] rounded-xl bg-slate-800 hover:bg-red-500/20 border border-slate-700 hover:border-red-500 text-xs font-bold text-slate-200 cursor-pointer">
+                            הכנס (-) פנימה
+                        </button>
+                        <button onclick="swapBattery(true)" class="min-h-[44px] rounded-xl bg-green-600/20 hover:bg-green-600/35 border border-green-500/50 text-xs font-extrabold text-green-300 cursor-pointer">
+                            הכנס (+) פנימה ✓
+                        </button>
+                    </div>
+                </div>
+
+                <div id="opsFeedback" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-slate-300">
+                    הפנס כרגע במצב נצרה (<span class="ltr">Safe-Off</span>) – שחרר נצרה, תרגל לחיצה והחלף סוללה.
+                </div>
+            </div>
+
+            <!-- ================= CHAPTER 4 CONTROLS (ZEROING + MECHANICAL OFFSET) ================= -->
+            <div id="ctrl-4" class="ctrl-panel hidden space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold text-green-400">פרק 4 מתוך 5</span>
+                        <h2 class="text-base sm:text-lg font-black text-white">איפוס <span class="ltr">POA</span> והיסט מכני (0–30 מ׳)</h2>
+                    </div>
+                    <span id="m4-done-badge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-green-600 text-white shrink-0">הושלם ✓</span>
+                </div>
+
+                <!-- Mission Checklist -->
+                <div class="rounded-xl bg-green-500/10 border border-green-500/30 p-3 text-xs space-y-1.5">
+                    <div class="font-extrabold text-green-400">משימות הפרק (כלל: "רדוף אחרי הפגיעות"):</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <span id="chk-z-jam" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ שחרור היתקעות בורג</span>
+                        <span id="chk-z-ok" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold text-[11px]">○ איפוס למרכז ב-15 מ׳</span>
+                    </div>
+                </div>
+
+                <!-- Jam Warning Banner -->
+                <div id="zeroJamAlert" class="hidden rounded-xl bg-red-500/15 border-2 border-red-500 p-3 space-y-2">
+                    <div class="text-xs font-black text-red-400">⚠ הלייזר נתקע / נע באלכסון!</div>
+                    <p id="zeroJamText" class="text-xs text-red-100 leading-relaxed">
+                        אין להפעיל כוח בקצה מהלך הבורג! עקב השפעה הדדית בין הברגים בשינוי גדול, יש לשחרר מעט נגד כיוון השעון את הבורג הנגדי.
+                    </p>
+                    <button onclick="releaseScrewJam()" class="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-obsidian text-xs font-black transition cursor-pointer">
+                        שחרור קל נגד כיוון השעון של הבורג הנגדי ↺
+                    </button>
+                </div>
+
+                <!-- Elevation & Windage Buttons -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="bg-panelLight rounded-xl p-2.5 border border-slate-800 space-y-1.5">
+                        <div class="text-[11px] font-bold text-amber-400 text-center">הגבהה – בורג עליון (POA)</div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="turnZero('U')" class="min-h-[44px] rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-bold text-white cursor-pointer">מעלה (U)</button>
+                            <button onclick="turnZero('D')" class="min-h-[44px] rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-bold text-white cursor-pointer">מטה (D)</button>
+                        </div>
+                    </div>
+                    <div class="bg-panelLight rounded-xl p-2.5 border border-slate-800 space-y-1.5">
+                        <div class="text-[11px] font-bold text-green-400 text-center">צידוד – בורג תחתון (POA)</div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="turnZero('R')" class="min-h-[44px] rounded-lg bg-slate-800 hover:bg-green-500/20 border border-slate-700 text-xs font-bold text-white cursor-pointer">ימינה (R)</button>
+                            <button onclick="turnZero('L')" class="min-h-[44px] rounded-lg bg-slate-800 hover:bg-green-500/20 border border-slate-700 text-xs font-bold text-white cursor-pointer">שמאלה (L)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="fireZeroVerify()" class="w-full min-h-[46px] rounded-xl bg-green-600 hover:bg-green-500 text-white text-sm font-extrabold shadow-lg transition cursor-pointer">
+                    ירה מקבץ אימות (5 כדורים – לייזר בלבד)
+                </button>
+
+                <div id="zeroCoach" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-slate-300 leading-relaxed">
+                    המקבץ פגע למטה ושמאלה. זכור: הסימונים מזיזים את <strong>נקודת הלייזר (POA)</strong> ולא את הפגיעה (POI) – רדוף אחרי הפגיעות!
+                </div>
+
+                <!-- Integrated Mechanical Offset Slider (0-30m) -->
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-3 space-y-2">
+                    <div class="flex items-center justify-between text-xs font-bold">
+                        <span class="text-sky-300">סליידר היסט מכני (0–30 מ׳)</span>
+                        <span id="offsetLabel" class="font-mono text-green-400">15 מ׳ | 0.0 ס״מ</span>
+                    </div>
+                    <input type="range" id="offsetSlider" min="0" max="30" step="1" value="15" oninput="updateOffsetSlider(this.value)" class="w-full">
+                    <div id="offsetExplain" class="text-[11px] text-slate-300">
+                        בטווח 15 מ׳ קרן הלייזר ומסלול הקליע מתלכדים. בקרוב הפגיעה <strong>מעל</strong> הנקודה, וברחוק <strong>מתחת</strong> לה (בתוך ±5 ס״מ עד 30 מ׳).
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= CHAPTER 5 CONTROLS (MAINTENANCE, CHECKLIST, QUIZ & PNG CERT) ================= -->
+            <div id="ctrl-5" class="ctrl-panel hidden space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold text-green-400">פרק 5 מתוך 5</span>
+                        <h2 class="text-base sm:text-lg font-black text-white">תקלות, צ׳ק-ליסט מטווח ומבדק הסמכה</h2>
+                    </div>
+                    <span id="m5-done-badge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-green-600 text-white shrink-0">מוסמך ✓</span>
+                </div>
+
+                <!-- 3 Sub-tabs -->
+                <div class="grid grid-cols-3 gap-1 bg-panelLight p-1 rounded-xl border border-slate-800">
+                    <button onclick="setCh5Tab('ts')" id="ch5-tab-ts" class="min-h-[38px] rounded-lg text-[11px] font-bold bg-green-600 text-white cursor-pointer">1. תקלות</button>
+                    <button onclick="setCh5Tab('chk')" id="ch5-tab-chk" class="min-h-[38px] rounded-lg text-[11px] font-bold text-slate-300 cursor-pointer">2. צ׳ק-ליסט</button>
+                    <button onclick="setCh5Tab('quiz')" id="ch5-tab-quiz" class="min-h-[38px] rounded-lg text-[11px] font-bold text-slate-300 cursor-pointer">3. מבדק ו-PNG</button>
+                </div>
+
+                <!-- 1. Troubleshooting List -->
+                <div id="ch5-ts-wrap" class="space-y-2.5"></div>
+
+                <!-- 2. Pre/Post Range Checklist -->
+                <div id="ch5-chk-wrap" class="hidden space-y-2">
+                    <div class="text-xs font-bold text-amber-300">סמן את כל סעיפי הבטיחות והתחזוקה לפני ואחרי מטווח:</div>
+                    <div id="rangeChecklistContainer" class="space-y-2"></div>
+                </div>
+
+                <!-- 3. Quiz & Commander Card + PNG Download -->
+                <div id="ch5-quiz-wrap" class="hidden space-y-3">
+                    <div id="quizContainer" class="space-y-2.5"></div>
+
+                    <!-- Commander Certification Form (Unlocks at >= 5/6) -->
+                    <div id="certFormBox" class="hidden rounded-2xl bg-green-500/10 border border-green-500/40 p-4 space-y-3">
+                        <div class="text-sm font-black text-green-400">עברת את המבדק בהצלחה! הפק תעודת כשירות למפקד:</div>
+                        <div class="space-y-2">
+                            <input id="certNameInput" type="text" placeholder="שם מלא (לדוגמה: סמל איתי כהן)" class="w-full min-h-[44px] px-3 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:border-green-500 outline-none">
+                            <input id="certTeamInput" type="text" placeholder="צוות / יחידה" class="w-full min-h-[44px] px-3 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:border-green-500 outline-none">
+                            <button onclick="generateCertCard()" class="w-full min-h-[46px] rounded-xl bg-green-600 hover:bg-green-500 text-white text-sm font-black transition cursor-pointer">
+                                הפק כרטיס הסמכה למפקד ✓
+                            </button>
+                        </div>
+                        <div id="certFormError" class="hidden text-xs text-red-400 font-bold">יש להזין שם מלא וצוות.</div>
+                    </div>
+
+                    <!-- Rendered Certification Card + PNG Download -->
+                    <div id="certCardWrapper" class="hidden space-y-2.5">
+                        <div id="certCardInline"></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button onclick="downloadCertPNG()" class="min-h-[46px] px-3 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-black shadow-lg transition cursor-pointer">
+                                ⬇ שמור כתמונה (PNG)
+                            </button>
+                            <button onclick="openCertFullscreen()" class="min-h-[46px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-green-500/50 text-green-300 text-xs font-extrabold transition cursor-pointer">
+                                📷 מסך מלא לצילום מסך
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Next/Prev Chapter Footer -->
+            <div class="hide-in-rec pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                <button onclick="prevChapter()" id="btnPrevCh" class="min-h-[44px] px-4 rounded-xl bg-panelLight hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer">→ הקודם</button>
+                <button onclick="nextChapter()" id="btnNextCh" class="min-h-[44px] px-5 rounded-xl bg-green-600 hover:bg-green-500 text-xs font-extrabold text-white cursor-pointer">הפרק הבא ←</button>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== MOBILE BOTTOM NAV BAR (5 CHAPTERS) ==================== -->
+    <nav id="mobileBottomNav" class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0e1420]/95 border-t border-slate-800 backdrop-blur-md px-2 py-1.5 grid grid-cols-5 gap-1"></nav>
+
+    <!-- ==================== INSTRUCTOR PIN MODAL (2501) ==================== -->
+    <div id="pinModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-panel border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-white">כניסה למצב מדריך (גישה חופשית)</h3>
+                <button onclick="closePinModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-400">הזן קוד גישה בן 4 ספרות לפתיחת כל הפרקים ומצב ההקלטה הנקי:</p>
+            <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="w-full min-h-[48px] text-center text-2xl tracking-[0.6em] font-mono rounded-xl bg-obsidian border border-slate-700 text-green-400 focus:border-green-500 outline-none ltr">
+            <div id="pinError" class="hidden text-xs font-bold text-red-400 text-center">קוד שגוי – נסה שוב.</div>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closePinModal()" class="min-h-[44px] rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">ביטול</button>
+                <button onclick="submitPin()" class="min-h-[44px] rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-extrabold cursor-pointer">אישור</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== RESET PROGRESS CONFIRMATION MODAL ==================== -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-panel border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+            <h3 class="text-base font-black text-white">איפוס התקדמות הלומדה</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">האם לאפס את כל ההתקדמות השמורה, המשימות ותשובות המבדק ולהתחיל מפרק 1?</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeResetModal()" class="min-h-[44px] rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">ביטול</button>
+                <button onclick="confirmResetProgress()" class="min-h-[44px] rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer">אפס והתחל מחדש</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== iOS / MOBILE PNG PREVIEW MODAL ==================== -->
+    <div id="pngPreviewModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 space-y-3">
+        <div class="text-xs font-bold text-green-300 text-center">התמונה ירדה למכשיר • ב-iPhone ניתן גם ללחוץ לחיצה ארוכה על התמונה לשמירה</div>
+        <img id="pngPreviewImg" alt="תעודת כשירות" class="max-h-[72vh] max-w-full rounded-xl border border-green-500/50 shadow-2xl">
+        <button onclick="document.getElementById('pngPreviewModal').classList.add('hidden')" class="min-h-[44px] px-6 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">סגור</button>
+    </div>
+
+    <!-- ==================== SPEC SHEET DRAWER ==================== -->
+    <div id="specDrawer" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-start">
+        <div class="bg-panel border-l border-slate-700 w-full max-w-md h-full overflow-y-auto p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-base font-black text-white">מפרט טכני – <span class="ltr text-green-400">TLR-8® X G</span></h3>
+                <button onclick="toggleSpecDrawer(false)" class="min-h-[36px] min-w-[36px] rounded-lg bg-slate-800 text-slate-300 font-bold cursor-pointer">✕</button>
+            </div>
+            <div class="space-y-2 text-xs">
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">עוצמת תאורה</span><span class="font-bold text-white">500 לומן / 5,000 קנדלה / 141 מ׳</span></div>
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">לייזר ירוק</span><span class="font-bold text-green-400 ltr">510–530 nm | Class 3R (&lt;5mW)</span></div>
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">סוללה</span><span class="font-bold text-white">1× CR123A ליתיום חד-פעמית (3V, החלפה קדמית)</span></div>
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">זמן עבודה</span><span class="font-bold text-white">1.5 שעות (אור/משולב) | 11 שעות (לייזר)</span></div>
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">מתאם מסילה</span><span class="font-bold text-amber-400 ltr">UNIV-1 (Glock 19 Gen 3)</span></div>
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">משקל ומידות</span><span class="font-bold text-white ltr">74.8 g | 65.5×29.9×38.1 mm</span></div>
+                <div class="flex justify-between py-1.5 border-b border-slate-800/70"><span class="text-slate-400">עמידות וטמפרטורה</span><span class="font-bold text-white ltr">IPX4 | -40°C to +49°C (Max 60°C)</span></div>
+            </div>
+            <div class="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3 text-xs text-amber-200 leading-relaxed">
+                <strong class="text-amber-400 block mb-1">נהלי מחלקת מו״פ:</strong>
+                שימוש בנרתיק מאושר בלבד • אין להחליף מתגים, מתאם מסילה או לפרק <span class="ltr">E-Clip</span> ללא אישור • ניקוי עדשה במטלית רכה בלבד (הסרת עופרת ע״י מו״פ) • איסור איזולירבנד בעבודה עם נרתיק קיידקס.
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== FULLSCREEN CERTIFICATE OVERLAY ==================== -->
+    <div id="certFullscreenOverlay" class="hidden fixed inset-0 z-50 bg-obsidian flex flex-col items-center justify-center p-4 space-y-4">
+        <div id="certCardFullContainer" class="w-full max-w-md"></div>
+        <button onclick="closeCertFullscreen()" class="min-h-[44px] px-6 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 cursor-pointer">
+            חזרה ללומדה
+        </button>
+    </div>
+
+    <!-- ==================== CLEAN RECORDING BAR ==================== -->
+    <div id="recBar" class="hidden fixed bottom-0 inset-x-0 z-50 bg-[#0e1420]/95 border-t border-green-500/40 px-4 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs font-bold text-red-400">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+            <span>מצב הקלטה נקי</span>
+        </div>
+        <span id="recLabel" class="text-xs font-bold text-slate-200 truncate">פרק 1: תצוגה פרוסה</span>
+        <button onclick="stopRecordingMode()" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-white cursor-pointer">יציאה</button>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toastBox" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-green-500/60 text-green-200 text-xs font-bold shadow-2xl text-center max-w-[90vw]"></div>
+
+    <!-- ==================== JAVASCRIPT ==================== -->
+    <script>
+        /* ==================== WEB AUDIO API (TACTILE FEEDBACK) ==================== */
+        let audioCtx = null;
+        let audioMuted = false;
+
+        function ensureAudio() {
+            if (audioMuted) return null;
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+
+        function playTone(type) {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (type === 'click') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(900, now);
+                osc.frequency.exponentialRampToValueAtTime(220, now + 0.04);
+                gain.gain.setValueAtTime(0.11, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                osc.start(now); osc.stop(now + 0.05);
+            } else if (type === 'success') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(780, now + 0.08);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.start(now); osc.stop(now + 0.23);
+            } else if (type === 'warn') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.linearRampToValueAtTime(120, now + 0.18);
+                gain.gain.setValueAtTime(0.11, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.start(now); osc.stop(now + 0.21);
+            } else if (type === 'shot') {
+                const bufSize = ctx.sampleRate * 0.12;
+                const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.025));
+                }
+                const noise = ctx.createBufferSource();
+                noise.buffer = buf;
+                const nGain = ctx.createGain();
+                nGain.gain.setValueAtTime(0.26, now);
+                noise.connect(nGain);
+                nGain.connect(ctx.destination);
+                noise.start(now);
+            }
+        }
+
+        function toggleAudio() {
+            audioMuted = !audioMuted;
+            document.getElementById('audioIcon').textContent = audioMuted ? '🔇' : '🔊';
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toastBox');
+            t.textContent = msg;
+            t.classList.remove('hidden');
+            clearTimeout(t._tid);
+            t._tid = setTimeout(() => t.classList.add('hidden'), 3000);
+        }
+
+        /* ==================== STATE & LOCALSTORAGE PERSISTENCE ==================== */
+        const STORAGE_KEY = 'tlr8xg_progress_v1';
+        const INSTRUCTOR_PIN = '2501';
+
+        let isInstructorMode = false;
+        let usedInstructorOverride = false;
+        let currentChapter = 1;
+        let threeReady = false;
+        let usingFallback2D = false;
+
+        let progress = {
+            ch1: { eclip: false, spring: false, univ1: false, assembled: false, done: false },
+            ch2: { safety: false, fingerTight: false, done: false },
+            ch3: { pressed: false, safeReleased: false, batSwapped: false, done: false },
+            ch4: { jamSolved: false, zeroed: false, done: false },
+            ch5: { tsDone: false, checklist: [false, false, false, false, false], quizAns: {}, quizPassed: false, quizScore: 0, done: false },
+            soldierName: '',
+            soldierTeam: ''
+        };
+
+        function saveState() {
+            try {
+                const payload = {
+                    progress,
+                    currentChapter,
+                    usedInstructorOverride,
+                    isInstructorMode
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) { /* Ignore storage quota/privacy errors */ }
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.progress) {
+                    progress = Object.assign(progress, parsed.progress);
+                    if (parsed.currentChapter >= 1 && parsed.currentChapter <= 5) {
+                        currentChapter = parsed.currentChapter;
+                    }
+                    usedInstructorOverride = !!parsed.usedInstructorOverride;
+                    isInstructorMode = !!parsed.isInstructorMode;
+                    return true;
+                }
+            } catch (e) { /* Ignore corrupt storage */ }
+            return false;
+        }
+
+        function openResetModal() {
+            document.getElementById('resetModal').classList.remove('hidden');
+        }
+        function closeResetModal() {
+            document.getElementById('resetModal').classList.add('hidden');
+        }
+        function confirmResetProgress() {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            location.reload();
+        }
+
+        /* ==================== NAVIGATION & GUIDED PATH (5 CHAPTERS) ==================== */
+        const chapterMeta = [
+            { id: 1, short: '1. מבנה', full: '1. מבנה ופרוס' },
+            { id: 2, short: '2. הרכבה', full: '2. הרכבה ומומנט' },
+            { id: 3, short: '3. תפעול', full: '3. תפעול וסוללה' },
+            { id: 4, short: '4. איפוס', full: '4. איפוס והיסט' },
+            { id: 5, short: '5. הסמכה', full: '5. תקלות והסמכה' }
+        ];
+
+        function isChapterUnlocked(id) {
+            if (isInstructorMode) return true;
+            if (id === 1) return true;
+            return progress['ch' + (id - 1)].done;
+        }
+
+        function updateGlobalProgress() {
+            let doneCount = 0;
+            for (let i = 1; i <= 5; i++) {
+                if (progress['ch' + i].done) doneCount++;
+                const b = document.getElementById(`m${i}-done-badge`);
+                if (b) b.classList.toggle('hidden', !progress['ch' + i].done);
+            }
+            document.getElementById('globalProgressFill').style.width = ((doneCount / 5) * 100) + '%';
+            document.getElementById('globalProgressText').textContent = `${doneCount}/5 הושלמו`;
+            renderNavBars();
+            saveState();
+        }
+
+        function renderNavBars() {
+            const dNav = document.getElementById('desktopNav');
+            const mNav = document.getElementById('mobileBottomNav');
+            dNav.innerHTML = chapterMeta.map(c => {
+                const unlocked = isChapterUnlocked(c.id);
+                const done = progress['ch' + c.id].done;
+                const active = currentChapter === c.id;
+                const cls = active
+                    ? 'bg-green-600/20 border-green-500 text-green-300'
+                    : unlocked
+                        ? 'bg-panelLight hover:bg-slate-800 border-slate-800 text-slate-300'
+                        : 'bg-obsidian border-slate-800/60 text-slate-600 opacity-70';
+                const icon = done ? '✓' : (unlocked ? c.id : '🔒');
+                return `<button onclick="switchChapter(${c.id})" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${cls}">
+                    <span class="text-[11px]">${icon}</span>
+                    <span class="truncate">${c.full}</span>
+                </button>`;
+            }).join('');
+
+            mNav.innerHTML = chapterMeta.map(c => {
+                const unlocked = isChapterUnlocked(c.id);
+                const done = progress['ch' + c.id].done;
+                const active = currentChapter === c.id;
+                const cls = active
+                    ? 'bg-green-600/25 border-green-500 text-green-300'
+                    : unlocked
+                        ? 'bg-panelLight border-slate-800 text-slate-300'
+                        : 'bg-obsidian border-slate-900 text-slate-600';
+                const icon = done ? '✓' : (unlocked ? c.id : '🔒');
+                return `<button onclick="switchChapter(${c.id})" class="min-h-[44px] flex flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition cursor-pointer ${cls}">
+                    <span class="text-[11px] leading-none mb-0.5">${icon}</span>
+                    <span class="truncate max-w-full px-0.5">${c.short.split(' ')[1]}</span>
+                </button>`;
+            }).join('');
+        }
+
+        function switchChapter(id) {
+            if (!isChapterUnlocked(id)) {
+                playTone('warn');
+                showToast(`פרק ${id} נעול! השלם את המשימה בפרק ${id - 1} כדי להתקדם.`);
+                return;
+            }
+            playTone('click');
+            currentChapter = id;
+
+            for (let i = 1; i <= 5; i++) {
+                document.getElementById('ctrl-' + i).classList.toggle('hidden', i !== id);
+            }
+
+            document.getElementById('stage3D').classList.toggle('hidden', id === 4);
+            document.getElementById('stageZero').classList.toggle('hidden', id !== 4);
+            document.getElementById('explodedBadges').classList.toggle('hidden', id !== 1);
+            document.getElementById('stageHintBottom').classList.toggle('hidden', id === 1 || id === 4 || usingFallback2D);
+
+            if (id === 1) {
+                setExplodeFactor(document.getElementById('explodeSlider').value, true);
+                document.getElementById('stageStatusPill').textContent = usingFallback2D ? 'תצוגה דו-ממדית (גיבוי)' : 'תצוגה פרוסה 3D • גרור לסיבוב';
+            } else if (id === 2) {
+                setExplodeFactor(0, true);
+                clearFocusIsolation();
+                setCameraTarget(0.8, 0.2, 4.6);
+                document.getElementById('stageStatusPill').textContent = 'הרכבה מהצד ומד מומנט (E-Clip)';
+            } else if (id === 3) {
+                setExplodeFactor(0, true);
+                clearFocusIsolation();
+                setCameraTarget(-2.2, 0.3, 4.6);
+                document.getElementById('stageStatusPill').textContent = 'תפעול ישיר, נצרה וסוללה קדמית';
+            } else if (id === 5) {
+                setExplodeFactor(0, true);
+                clearFocusIsolation();
+                setCameraTarget(2.6, 0.6, 4.8);
+                document.getElementById('stageStatusPill').textContent = 'איתור תקלות, צ׳ק-ליסט והסמכה';
+            }
+
+            document.getElementById('btnPrevCh').style.visibility = id === 1 ? 'hidden' : 'visible';
+            document.getElementById('btnNextCh').style.visibility = id === 5 ? 'hidden' : 'visible';
+            renderNavBars();
+            saveState();
+            document.getElementById('controlsWrapper').scrollTop = 0;
+        }
+
+        function nextChapter() { if (currentChapter < 5) switchChapter(currentChapter + 1); }
+        function prevChapter() { if (currentChapter > 1) switchChapter(currentChapter - 1); }
+
+        function applyInstructorUI() {
+            if (isInstructorMode) {
+                document.getElementById('modeBadge').textContent = 'מצב מדריך (חופשי)';
+                document.getElementById('modeBadge').className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                document.getElementById('btnInstructor').textContent = 'חזור למודרך';
+                document.getElementById('btnRecMode').classList.remove('hidden');
+            } else {
+                document.getElementById('modeBadge').textContent = 'מסלול לוחם (מודרך)';
+                document.getElementById('modeBadge').className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-green-500/15 text-green-400 border border-green-500/30';
+                document.getElementById('btnInstructor').textContent = '🔒 מדריך';
+                document.getElementById('btnRecMode').classList.add('hidden');
+            }
+            renderNavBars();
+        }
+
+        function handleInstructorBtn() {
+            if (isInstructorMode) {
+                isInstructorMode = false;
+                applyInstructorUI();
+                saveState();
+                showToast('חזרת למסלול הלוחם המודרך.');
+            } else {
+                document.getElementById('pinInput').value = '';
+                document.getElementById('pinError').classList.add('hidden');
+                document.getElementById('pinModal').classList.remove('hidden');
+                setTimeout(() => document.getElementById('pinInput').focus(), 80);
+            }
+        }
+
+        function closePinModal() { document.getElementById('pinModal').classList.add('hidden'); }
+
+        function submitPin() {
+            const val = document.getElementById('pinInput').value.trim();
+            if (val === INSTRUCTOR_PIN) {
+                playTone('success');
+                isInstructorMode = true;
+                usedInstructorOverride = true;
+                closePinModal();
+                applyInstructorUI();
+                saveState();
+                showToast('מצב מדריך פתוח – כל הפרקים ומצב ההקלטה זמינים.');
+            } else {
+                playTone('warn');
+                document.getElementById('pinError').classList.remove('hidden');
+            }
+        }
+        document.getElementById('pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPin(); });
+
+        function toggleSpecDrawer(open) { document.getElementById('specDrawer').classList.toggle('hidden', !open); }
+
+        /* ==================== DYNAMIC THREE.JS LOADER + 6s TIMEOUT FALLBACK ==================== */
+        let threeLoadTimer = null;
+
+        function loadThreeScript() {
+            document.getElementById('threeLoadingOverlay').classList.remove('hidden');
+            document.getElementById('fallback2DContainer').classList.add('hidden');
+            usingFallback2D = false;
+
+            if (typeof window.THREE !== 'undefined') {
+                onThreeLoaded();
+                return;
+            }
+
+            const existing = document.getElementById('threeCdnScript');
+            if (existing) existing.remove();
+
+            const script = document.createElement('script');
+            script.id = 'threeCdnScript';
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+            script.async = true;
+            script.onload = () => {
+                clearTimeout(threeLoadTimer);
+                onThreeLoaded();
+            };
+            script.onerror = () => {
+                clearTimeout(threeLoadTimer);
+                activateFallback2D();
+            };
+            document.head.appendChild(script);
+
+            clearTimeout(threeLoadTimer);
+            threeLoadTimer = setTimeout(() => {
+                if (typeof window.THREE === 'undefined') {
+                    activateFallback2D();
+                }
+            }, 6000);
+        }
+
+        function onThreeLoaded() {
+            if (threeReady) {
+                document.getElementById('threeLoadingOverlay').classList.add('hidden');
+                return;
+            }
+            try {
+                initThree();
+                animateThree();
+                threeReady = true;
+                usingFallback2D = false;
+                document.getElementById('threeLoadingOverlay').classList.add('hidden');
+                document.getElementById('fallback2DContainer').classList.add('hidden');
+                setExplodeFactor(document.getElementById('explodeSlider').value, true);
+            } catch (err) {
+                activateFallback2D();
+            }
+        }
+
+        function activateFallback2D() {
+            usingFallback2D = true;
+            document.getElementById('threeLoadingOverlay').classList.add('hidden');
+            document.getElementById('fallback2DContainer').classList.remove('hidden');
+            document.getElementById('stageStatusPill').textContent = 'תצוגה דו-ממדית (מצב גיבוי)';
+            updateFallback2DExplode(explodeVal);
+        }
+
+        function retryLoadThree() {
+            playTone('click');
+            loadThreeScript();
+        }
+
+        function updateFallback2DExplode(f) {
+            const tlr = document.getElementById('fbTlrGroup');
+            const head = document.getElementById('fbHead');
+            const eclip = document.getElementById('fbEclip');
+            if (!tlr) return;
+            tlr.setAttribute('transform', `translate(0, ${Math.round(f * 24)})`);
+            if (head) head.setAttribute('transform', `translate(${Math.round(-f * 26)}, 0)`);
+            if (eclip) eclip.setAttribute('transform', `translate(${Math.round(f * 16)}, 0)`);
+        }
+
+        /* ==================== THREE.JS 3D CAD ENGINE ==================== */
+        let scene, camera, renderer, rootGroup;
+        let parts = {};
+        let targetRotY = -0.55, targetRotX = 0.14, curRotY = -0.55, curRotX = 0.14;
+        let camTargetPos = null;
+        let isDragging = false, prevPtr = { x: 0, y: 0 };
+        let explodeVal = 0.75;
+        let eclipPoppedAnim = 0;
+
+        function initThree() {
+            const canvas = document.getElementById('threeCanvas');
+            scene = new THREE.Scene();
+            camTargetPos = new THREE.Vector3(0, 0.25, 5.2);
+
+            camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 100);
+            camera.position.copy(camTargetPos);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+            scene.add(new THREE.AmbientLight(0xdbeafe, 0.78));
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+            keyLight.position.set(5, 7, 6);
+            scene.add(keyLight);
+            const rimLight = new THREE.DirectionalLight(0x22c55e, 0.55);
+            rimLight.position.set(-5, -2, -4);
+            scene.add(rimLight);
+
+            rootGroup = new THREE.Group();
+            scene.add(rootGroup);
+
+            const matSlide = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35, transparent: true, opacity: 1 });
+            const matPolymer = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.15, roughness: 0.75, transparent: true, opacity: 1 });
+            const matAlum = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.28, transparent: true, opacity: 1 });
+            const matSteel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25, transparent: true, opacity: 1 });
+            const matUniv1 = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.3, roughness: 0.4, emissive: 0x78350f, emissiveIntensity: 0.35, transparent: true, opacity: 1 });
+            const matEclip = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.8, roughness: 0.2, emissive: 0x7f1d1d, emissiveIntensity: 0.4, transparent: true, opacity: 1 });
+            const matSpring = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.85, roughness: 0.2, emissive: 0x0369a1, emissiveIntensity: 0.35, transparent: true, opacity: 1 });
+            const matLaserHousing = new THREE.MeshStandardMaterial({ color: 0x064e3b, metalness: 0.6, roughness: 0.3, transparent: true, opacity: 1 });
+            const matBattery = new THREE.MeshStandardMaterial({ color: 0x22c55e, metalness: 0.4, roughness: 0.35, transparent: true, opacity: 1 });
+
+            // Glock 19 Gen 3
+            const glockGrp = new THREE.Group();
+            const slide = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.56, 0.52), matSlide.clone());
+            slide.position.set(0.35, 0.58, 0);
+            glockGrp.add(slide);
+            const fSight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.08), matSteel.clone());
+            fSight.position.set(-1.15, 0.9, 0);
+            glockGrp.add(fSight);
+            const rSight = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.32), matSteel.clone());
+            rSight.position.set(1.85, 0.9, 0);
+            glockGrp.add(rSight);
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 0.5), matPolymer.clone());
+            frame.position.set(0.35, 0.15, 0);
+            glockGrp.add(frame);
+            const grip = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.85, 0.52), matPolymer.clone());
+            grip.position.set(1.55, -0.78, 0);
+            grip.rotation.z = 0.26;
+            glockGrp.add(grip);
+            const tGuard = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.46, 0.24), matPolymer.clone());
+            tGuard.position.set(0.58, -0.22, 0);
+            glockGrp.add(tGuard);
+            rootGroup.add(glockGrp);
+            parts.glock = glockGrp;
+
+            // TLR-8 X G
+            const tlrGrp = new THREE.Group();
+            tlrGrp.position.set(-0.55, -0.35, 0);
+            rootGroup.add(tlrGrp);
+            parts.tlr = tlrGrp;
+
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.46, 0.54), matAlum.clone());
+            tlrGrp.add(body);
+            parts.body = body;
+
+            // Upper LED Head
+            const headGrp = new THREE.Group();
+            const facecap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.36, 24), matAlum.clone());
+            facecap.rotation.z = Math.PI / 2;
+            facecap.position.set(-0.74, 0.04, 0);
+            headGrp.add(facecap);
+            const lens = new THREE.Mesh(new THREE.CircleGeometry(0.19, 24), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+            lens.rotation.y = -Math.PI / 2;
+            lens.position.set(-0.925, 0.04, 0);
+            headGrp.add(lens);
+            tlrGrp.add(headGrp);
+            parts.head = headGrp;
+
+            // Lower Green Laser Housing
+            const laserGrp = new THREE.Group();
+            const lBox = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.24, 0.34), matLaserHousing.clone());
+            lBox.position.set(-0.08, -0.32, 0);
+            laserGrp.add(lBox);
+            const lPort = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), new THREE.MeshBasicMaterial({ color: 0x4ade80 }));
+            lPort.rotation.y = -Math.PI / 2;
+            lPort.position.set(-0.565, -0.32, 0);
+            laserGrp.add(lPort);
+            tlrGrp.add(laserGrp);
+            parts.laser = laserGrp;
+
+            // Rear Ambidextrous Switches
+            const swGrp = new THREE.Group();
+            const swL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.1), matSteel.clone());
+            swL.position.set(0.7, 0.02, 0.24);
+            const swR = swL.clone();
+            swR.position.z = -0.24;
+            swGrp.add(swL, swR);
+            tlrGrp.add(swGrp);
+            parts.switches = swGrp;
+
+            // High-Loss Parts: UNIV-1, Spring, E-Clip
+            const univ1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.38), matUniv1.clone());
+            univ1.position.set(0, 0.3, 0);
+            tlrGrp.add(univ1);
+            parts.univ1 = univ1;
+
+            const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.76, 16), matSteel.clone());
+            bolt.rotation.x = Math.PI / 2;
+            bolt.position.set(0, 0.24, 0);
+            tlrGrp.add(bolt);
+            parts.bolt = bolt;
+
+            const springGrp = new THREE.Group();
+            for (let i = 0; i < 4; i++) {
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.02, 8, 16), matSpring.clone());
+                ring.position.set(0, 0.24, 0.12 + i * 0.06);
+                springGrp.add(ring);
+            }
+            tlrGrp.add(springGrp);
+            parts.spring = springGrp;
+
+            const eclip = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 8, 18, Math.PI * 1.55), matEclip.clone());
+            eclip.position.set(0, 0.24, -0.38);
+            tlrGrp.add(eclip);
+            parts.eclip = eclip;
+
+            // CR123A Battery
+            const batGrp = new THREE.Group();
+            const batCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.68, 20), matBattery.clone());
+            batCyl.rotation.z = Math.PI / 2;
+            const batPlus = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), matSteel.clone());
+            batPlus.rotation.z = Math.PI / 2;
+            batPlus.position.set(0.36, 0, 0);
+            batGrp.add(batCyl, batPlus);
+            batGrp.position.set(-0.05, 0.04, 0);
+            tlrGrp.add(batGrp);
+            parts.battery = batGrp;
+
+            // Beams
+            const ledBeam = new THREE.Mesh(
+                new THREE.ConeGeometry(1.1, 4.2, 24, 1, true),
+                new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+            );
+            ledBeam.rotation.z = -Math.PI / 2;
+            ledBeam.position.set(-3.0, 0.04, 0);
+            ledBeam.visible = false;
+            tlrGrp.add(ledBeam);
+            parts.ledBeam = ledBeam;
+
+            const laserBeam = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.018, 0.018, 5.0, 8),
+                new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+            );
+            laserBeam.rotation.z = Math.PI / 2;
+            laserBeam.position.set(-3.06, -0.32, 0);
+            laserBeam.visible = false;
+            tlrGrp.add(laserBeam);
+            parts.laserBeam = laserBeam;
+
+            canvas.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                prevPtr = { x: e.clientX, y: e.clientY };
+                canvas.setPointerCapture(e.pointerId);
+            });
+            canvas.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                targetRotY += (e.clientX - prevPtr.x) * 0.01;
+                targetRotX = Math.max(-0.9, Math.min(0.9, targetRotX + (e.clientY - prevPtr.y) * 0.008));
+                prevPtr = { x: e.clientX, y: e.clientY };
+            });
+            canvas.addEventListener('pointerup', () => { isDragging = false; });
+            canvas.addEventListener('pointercancel', () => { isDragging = false; });
+
+            resizeThree();
+        }
+
+        function resizeThree() {
+            const cont = document.getElementById('stage3D');
+            if (!renderer || !cont || cont.clientWidth === 0) return;
+            camera.aspect = cont.clientWidth / cont.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(cont.clientWidth, cont.clientHeight, false);
+        }
+
+        function setCameraTarget(x, y, z) { if (camTargetPos) camTargetPos.set(x, y, z); }
+        function resetCameraView() {
+            targetRotY = -0.55; targetRotX = 0.14;
+            setCameraTarget(0, 0.25, 5.2);
+            clearFocusIsolation();
+        }
+
+        function setExplodeFactor(percent, silent = false) {
+            explodeVal = parseFloat(percent) / 100;
+            const lbl = document.getElementById('explodeVal');
+            if (lbl) lbl.textContent = Math.round(percent) + '%';
+            updateFallback2DExplode(explodeVal);
+
+            if (parts.tlr) {
+                parts.tlr.position.y = -0.35 - explodeVal * 0.55;
+                parts.univ1.position.y = 0.3 + explodeVal * 0.45;
+                parts.bolt.position.z = explodeVal * 0.55;
+                parts.spring.position.z = explodeVal * 0.9;
+                parts.eclip.position.z = -0.38 - explodeVal * 0.65;
+                parts.head.position.x = -explodeVal * 0.85;
+                parts.battery.position.x = -0.05 - explodeVal * 0.55;
+            }
+
+            if (!silent && Math.round(percent) === 0 && !progress.ch1.assembled) {
+                progress.ch1.assembled = true;
+                markBadgeDone('chk-assemble');
+                checkCh1Done();
+            }
+        }
+
+        function setMeshGroupOpacity(obj, opacity) {
+            if (!obj) return;
+            obj.traverse((child) => {
+                if (child.isMesh && child.material && child !== parts.ledBeam && child !== parts.laserBeam) {
+                    child.material.opacity = opacity;
+                }
+            });
+        }
+        function clearFocusIsolation() { if (rootGroup) setMeshGroupOpacity(rootGroup, 1.0); }
+
+        function markBadgeDone(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (!el.textContent.startsWith('✓')) el.textContent = el.textContent.replace('○', '✓');
+            el.className = 'px-2 py-0.5 rounded bg-green-600/30 text-green-300 border border-green-500/50 font-bold text-[11px]';
+        }
+
+        function checkCh1Done() {
+            if (progress.ch1.eclip && progress.ch1.spring && progress.ch1.univ1 && progress.ch1.assembled && !progress.ch1.done) {
+                progress.ch1.done = true;
+                playTone('success');
+                showToast('כל הכבוד! פרק 1 הושלם – פרק 2 נפתח.');
+                updateGlobalProgress();
+            } else {
+                saveState();
+            }
+        }
+
+        function focusHighLossPart(key) {
+            playTone('click');
+            if (key === 'all') { resetCameraView(); return; }
+
+            if (rootGroup) {
+                setMeshGroupOpacity(rootGroup, 0.16);
+                if (parts[key]) setMeshGroupOpacity(parts[key], 1.0);
+                else if (key === 'shield') setMeshGroupOpacity(parts.laser, 1.0);
+            }
+
+            const info = {
+                eclip: {
+                    title: '⚠ טבעת אבטחה קפיצית (E-Clip) – סיכון אובדן גבוה',
+                    desc: 'טבעת פלדה זעירה שיושבת בקצה הבורג המרכזי ומשמשת עצור מכני. פתיחת-יתר בכוח מעבר לעצור מקפיצה אותה החוצה. אין לפרק אותה במעבר בין אקדחי Glock 19 דור 3.',
+                    rd: 'אין להתעסק עם טבעת ה-E-Clip ללא גורם מוסמך ממחלקת מו״פ.',
+                    cam: [-0.8, 0.0, 3.3], rotY: -2.5
+                },
+                spring: {
+                    title: '⚠ קפיץ הבורג המרכזי – סיכון אובדן גבוה',
+                    desc: 'מושחל על בורג ההידוק ומאפשר לחיצה פנימה לפתיחת מהדק המסילה בהרכבה מהצד. בפירוק לא מבוקר הקפיץ עלול לעוף ולהיאבד.',
+                    rd: 'וודא שהקפיץ נשאר מושחל על הבורג; אין לפרק את הבורג המרכזי בשגרה.',
+                    cam: [0.8, 0.0, 3.3], rotY: 0.4
+                },
+                univ1: {
+                    title: '⚠ מתאם מסילה UNIV-1 – חובה ל-Glock 19 דור 3',
+                    desc: 'מתאם הפולימר הייעודי לחריץ המסילה של גלוק דור 3. סופג את כוח הרתע – בלעדיו הפנס יחליק ויעוף מהנשק בירי.',
+                    rd: 'אין להחליף מתאם מסילה ללא אישור חריג ממפקד מחלקת מו״פ או מי מטעמו.',
+                    cam: [0.2, 0.4, 3.2], rotY: -0.5
+                },
+                laser: {
+                    title: 'הפרדה אופטית: LED עליון מול לייזר ירוק תחתון',
+                    desc: 'עדשת ה-LED העליונה מפיקה 500 לומן / 5,000 קנדלה (141 מ׳). בית הלייזר הירוק ממוקם מתחתיה (3.8 ס״מ מתחת לציר הקנה), מה שיוצר את ההיסט המכני.',
+                    rd: 'לייזר Class 3R ו-LED RG-2 – אין לכוון לעיניים. ניקוי עדשה במטלית רכה בלבד.',
+                    cam: [-1.4, -0.2, 3.4], rotY: -0.9
+                },
+                shield: {
+                    title: 'ייעוד מבצעי – מענה גם לנושא מגן דוד',
+                    desc: 'הציין הירוק מאפשר רכישת מטרה מהירה במתארי תאורה נמוכה ולש״ב, ומעניק פתרון ללוחם שאינו יכול לרכוש כוונות ברזל בצורה אידיאלית (כגון נושא מגן דוד).',
+                    rd: 'יש לעשות שימוש אך ורק בנרתיק מאושר ע״י מחלקת מו״פ.',
+                    cam: [-1.2, 0.1, 3.8], rotY: -0.6
+                }
+            }[key];
+
+            if (info) {
+                document.getElementById('partInfoTitle').textContent = info.title;
+                document.getElementById('partInfoDesc').textContent = info.desc;
+                document.getElementById('partInfoRd').innerHTML = `<strong class="text-amber-400">נוהל מחלקת מו״פ:</strong> ${info.rd}`;
+                setCameraTarget(info.cam[0], info.cam[1], info.cam[2]);
+                targetRotY = info.rotY;
+            }
+
+            if (key === 'eclip' || key === 'spring' || key === 'univ1') {
+                progress.ch1[key] = true;
+                markBadgeDone('chk-' + key);
+                checkCh1Done();
+            }
+        }
+
+        function animateThree() {
+            requestAnimationFrame(animateThree);
+            if (!renderer || !scene || !camera) return;
+
+            curRotY += (targetRotY - curRotY) * 0.1;
+            curRotX += (targetRotX - curRotX) * 0.1;
+            rootGroup.rotation.y = curRotY;
+            rootGroup.rotation.x = curRotX;
+            camera.position.lerp(camTargetPos, 0.08);
+            camera.lookAt(0, -0.1, 0);
+
+            if (eclipPoppedAnim > 0) {
+                eclipPoppedAnim += 0.06;
+                parts.eclip.position.z = -0.38 - eclipPoppedAnim * 1.4;
+                parts.eclip.position.y = 0.24 + Math.sin(eclipPoppedAnim * 2) * 0.6;
+                parts.eclip.rotation.x += 0.35;
+                if (eclipPoppedAnim > 2.0) eclipPoppedAnim = 0;
+            }
+            renderer.render(scene, camera);
+        }
+
+        /* ==================== CHAPTER 2: MOUNTING & TORQUE ==================== */
+        function confirmSafetyGate() {
+            playTone('success');
+            progress.ch2.safety = true;
+            document.getElementById('btnSafetyGate').textContent = 'אושר: הנשק פרוק ובדוק ✓';
+            document.getElementById('btnSafetyGate').className = 'w-full min-h-[44px] rounded-xl bg-green-600 text-white text-xs font-extrabold cursor-default';
+            document.getElementById('safetyGateBox').className = 'rounded-xl bg-green-500/10 border border-green-500/40 p-3 space-y-2';
+            document.getElementById('torqueControls').classList.remove('opacity-45', 'pointer-events-none');
+            document.getElementById('torqueFeedback').textContent = 'בחר כעת מצב הידוק – בצע "הידוק בכוח אצבעות" כדי להשלים את הפרק.';
+            saveState();
+        }
+
+        function setTorqueMode(mode) {
+            const fb = document.getElementById('torqueFeedback');
+            eclipPoppedAnim = 0;
+            if (parts.eclip) { parts.eclip.position.set(0, 0.24, -0.38); parts.eclip.rotation.set(0, 0, 0); }
+
+            if (mode === 'overloosen') {
+                playTone('warn');
+                eclipPoppedAnim = 0.01;
+                if (parts.tlr) parts.tlr.position.y = -0.6;
+                fb.className = 'rounded-xl bg-red-500/15 border border-red-500/50 p-3 text-xs text-red-200 leading-relaxed';
+                fb.innerHTML = '<strong class="text-red-400">תקלה – טבעת ה-E-Clip קפצה!</strong> פתיחה בכוח מעבר לעצור הקל מעיפה את הטבעת החוצה. שחרר רק עד לתחושת עצירה קלה.';
+            } else if (mode === 'open') {
+                playTone('click');
+                if (parts.tlr) parts.tlr.position.y = -0.52;
+                fb.className = 'rounded-xl bg-sky-500/15 border border-sky-500/40 p-3 text-xs text-sky-200 leading-relaxed';
+                fb.innerHTML = '<strong class="text-sky-300">פתיחה תקינה עד לעצור:</strong> הצמד מהצד, לחץ פנימה על הבורג כנגד הקפיץ ויישר את מתאם ה-<span class="ltr font-bold">UNIV-1</span> מול חריץ המסילה.';
+            } else if (mode === 'overtighten') {
+                playTone('warn');
+                if (parts.tlr) parts.tlr.position.y = -0.35;
+                fb.className = 'rounded-xl bg-red-500/15 border border-red-500/50 p-3 text-xs text-red-200 leading-relaxed';
+                fb.innerHTML = '<strong class="text-red-400">סכנת נזק!</strong> הידוק יתר עם מברג עלול לגזור את הבורג המרכזי או לעוות את מסילת הפולימר של הגלוק.';
+            } else if (mode === 'fingertight') {
+                playTone('success');
+                if (parts.tlr) parts.tlr.position.y = -0.35;
+                fb.className = 'rounded-xl bg-green-500/15 border border-green-500/50 p-3 text-xs text-green-200 leading-relaxed';
+                fb.innerHTML = '<strong class="text-green-400">הידוק תקין בכוח אצבעות (Finger Tight)!</strong> הפנס יושב בקו אפס עם הצינה ללא נגיעה ב-<span class="ltr">E-Clip</span>.';
+                if (!progress.ch2.done) {
+                    progress.ch2.fingerTight = true;
+                    progress.ch2.done = true;
+                    showToast('פרק 2 הושלם – פרק 3 נפתח!');
+                    updateGlobalProgress();
+                }
+            }
+        }
+
+        /* ==================== CHAPTER 3: DIRECT OPS, SAFE-OFF & BATTERY ==================== */
+        let opsSafeOff = true;
+        let opsOn = false;
+        let opsModeIdx = 1;
+        let strobeTaps = 0;
+        const opsModeNames = ['אור בלבד', 'אור+לייזר', 'לייזר בלבד'];
+
+        function syncBeams() {
+            const active = opsOn && !opsSafeOff;
+            const ledOn = active && (opsModeIdx === 0 || opsModeIdx === 1);
+            const lasOn = active && (opsModeIdx === 1 || opsModeIdx === 2);
+
+            if (parts.ledBeam) {
+                parts.ledBeam.visible = ledOn;
+                parts.laserBeam.visible = lasOn;
+                parts.head.position.x = opsSafeOff ? -0.14 : 0;
+            }
+            const fbLed = document.getElementById('fbLedBeam');
+            const fbLas = document.getElementById('fbLaserBeam');
+            if (fbLed) fbLed.setAttribute('opacity', ledOn ? '1' : '0');
+            if (fbLas) fbLas.setAttribute('opacity', lasOn ? '1' : '0');
+        }
+
+        function checkCh3Done() {
+            if (progress.ch3.pressed && progress.ch3.safeReleased && progress.ch3.batSwapped && !progress.ch3.done) {
+                progress.ch3.done = true;
+                playTone('success');
+                showToast('פרק 3 הושלם – פרק 4 (איפוס והיסט) נפתח!');
+                updateGlobalProgress();
+            } else {
+                saveState();
+            }
+        }
+
+        function markCh3(key, elId) {
+            progress.ch3[key] = true;
+            markBadgeDone(elId);
+            checkCh3Done();
+        }
+
+        function opsToggleSafe() {
+            opsSafeOff = !opsSafeOff;
+            if (opsSafeOff) opsOn = false;
+            playTone('click');
+            const btn = document.getElementById('btnSafeOff');
+            btn.textContent = opsSafeOff ? 'נצרה: פעילה (שחרר)' : 'נצרה: משוחררת (פעיל ✓)';
+            btn.className = opsSafeOff
+                ? 'min-h-[46px] px-2 rounded-xl bg-amber-500/20 border border-amber-500/50 text-xs font-bold text-amber-300 cursor-pointer'
+                : 'min-h-[46px] px-2 rounded-xl bg-green-600/20 border border-green-500/50 text-xs font-bold text-green-300 cursor-pointer';
+            document.getElementById('opsFeedback').textContent = opsSafeOff
+                ? 'מצב נצרה (Safe-Off) פעיל: ראש הפנס משוחרר ¼ סיבוב נגד השעון – הסוללה מנותקת פיזית.'
+                : 'ראש הפנס מהודק עד הסוף – המכשיר כשיר להפעלה.';
+            if (!opsSafeOff) markCh3('safeReleased', 'chk-ops-safe');
+            syncBeams();
+        }
+
+        function opsMomentary(down, e) {
+            if (e) e.preventDefault();
+            if (opsSafeOff) {
+                if (down) { playTone('warn'); showToast('הפנס בנצרה (Safe-Off)! שחרר נצרה תחילה.'); }
+                return;
+            }
+            opsOn = down;
+            if (down) { playTone('click'); markCh3('pressed', 'chk-ops-press'); }
+            syncBeams();
+        }
+
+        function opsToggleConst() {
+            if (opsSafeOff) { playTone('warn'); showToast('הפנס בנצרה (Safe-Off)! שחרר נצרה תחילה.'); return; }
+            opsOn = !opsOn;
+            playTone('click');
+            markCh3('pressed', 'chk-ops-press');
+            syncBeams();
+        }
+
+        function opsCycleMode() {
+            if (opsSafeOff) { playTone('warn'); showToast('שחרר נצרה תחילה.'); return; }
+            opsModeIdx = (opsModeIdx + 1) % 3;
+            opsOn = true;
+            playTone('click');
+            document.getElementById('opsModeTxt').textContent = opsModeNames[opsModeIdx];
+            markCh3('pressed', 'chk-ops-press');
+            syncBeams();
+        }
+
+        function opsStrobeTap() {
+            if (opsSafeOff) { playTone('warn'); showToast('שחרר נצרה תחילה.'); return; }
+            playTone('click');
+            strobeTaps = (strobeTaps % 10) + 1;
+            document.getElementById('strobeCount').textContent = strobeTaps;
+            if (strobeTaps === 10) {
+                playTone('success');
+                document.getElementById('opsFeedback').textContent = 'תכנות הבהוב (Strobe) נקלט! הפעלה בלחיצה כפולה מהירה.';
+            }
+        }
+
+        function swapBattery(isPlusInward) {
+            if (!isPlusInward) {
+                playTone('warn');
+                document.getElementById('opsFeedback').innerHTML = '<strong class="text-red-400">שגוי!</strong> הקוטב החיובי <strong>(+)</strong> חייב להיכנס ראשון פנימה לתוך גוף הפנס.';
+                return;
+            }
+            playTone('success');
+            if (parts.head) {
+                parts.head.position.x = -0.8;
+                parts.battery.position.x = -0.6;
+                setTimeout(() => {
+                    parts.battery.position.x = -0.05;
+                    parts.head.position.x = opsSafeOff ? -0.14 : 0;
+                }, 650);
+            }
+            document.getElementById('opsFeedback').innerHTML = '<strong class="text-green-400">החלפה קדמית תקינה!</strong> סוללת CR123A חד-פעמית הוכנסה עם (+) פנימה ללא פירוק מהנשק וללא איבוד איפוס.';
+            markCh3('batSwapped', 'chk-ops-bat');
+        }
+
+        /* ==================== CHAPTER 4: POA ZEROING + MECHANICAL OFFSET ==================== */
+        let zPoiX = 88, zPoiY = 212;
+        let zClicks = 0, zJammed = false, zJamOccurredOnce = false;
+
+        function setCh4StageView(view) {
+            document.getElementById('zeroTargetSvg').classList.toggle('hidden', view !== 'zero');
+            document.getElementById('offsetChartSvg').classList.toggle('hidden', view !== 'offset');
+            document.getElementById('btnViewZero').className = view === 'zero'
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-green-600 text-white cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer';
+            document.getElementById('btnViewOffset').className = view === 'offset'
+                ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-green-600 text-white cursor-pointer'
+                : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer';
+        }
+
+        function drawZeroTarget() {
+            const g = document.getElementById('zeroShotGroup');
+            g.innerHTML = '';
+            const color = Math.hypot(zPoiX - 150, zPoiY - 150) <= 22 ? '#22c55e' : '#f59e0b';
+            [[0,0], [-7,-6], [7,-5], [-6,7], [7,6]].forEach(([ox, oy]) => {
+                const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                c.setAttribute('cx', Math.max(24, Math.min(276, zPoiX + ox)));
+                c.setAttribute('cy', Math.max(24, Math.min(276, zPoiY + oy)));
+                c.setAttribute('r', '4.3');
+                c.setAttribute('fill', color);
+                c.setAttribute('stroke', '#0b0f17');
+                c.setAttribute('stroke-width', '1.2');
+                g.appendChild(c);
+            });
+        }
+
+        function turnZero(dir) {
+            setCh4StageView('zero');
+            if (zJammed) {
+                playTone('warn');
+                document.getElementById('zeroJamText').innerHTML = '<strong class="text-red-400">סכנת נזק למכלול הלייזר!</strong> אל תפעיל כוח על הבורג התקוע. לחץ על הכפתור הכתום לשחרור קל נגד השעון של הבורג הנגדי.';
+                return;
+            }
+            zClicks++;
+            if (!zJamOccurredOnce && !progress.ch4.jamSolved && zClicks >= 2) {
+                zJamOccurredOnce = true;
+                zJammed = true;
+                playTone('warn');
+                document.getElementById('zeroJamAlert').classList.remove('hidden');
+                const jl = document.getElementById('zeroJamLine');
+                jl.setAttribute('x1', zPoiX); jl.setAttribute('y1', zPoiY);
+                jl.setAttribute('x2', zPoiX + 26); jl.setAttribute('y2', zPoiY - 26);
+                jl.setAttribute('opacity', '1');
+                return;
+            }
+
+            const oldDist = Math.hypot(zPoiX - 150, zPoiY - 150);
+            if (dir === 'D') zPoiY -= 20;
+            if (dir === 'U') zPoiY += 20;
+            if (dir === 'L') zPoiX += 20;
+            if (dir === 'R') zPoiX -= 20;
+
+            const newDist = Math.hypot(zPoiX - 150, zPoiY - 150);
+            const coach = document.getElementById('zeroCoach');
+            if (newDist > oldDist + 2) {
+                playTone('warn');
+                coach.className = 'rounded-xl bg-red-500/15 border border-red-500/45 p-2.5 text-xs text-red-200 leading-relaxed';
+                coach.innerHTML = '<strong class="text-red-400">טעות כיוון (היגיון POI)!</strong> ב-TLR-8 X G הסימונים מתייחסים ל-<strong>POA</strong> – רדוף אחרי הפגיעות (פגעת למטה ושמאלה? סובב ל-D ו-L).';
+            } else {
+                playTone('click');
+                coach.className = 'rounded-xl bg-green-500/10 border border-green-500/35 p-2.5 text-xs text-green-200 leading-relaxed';
+                coach.innerHTML = '<strong class="text-green-400">כיוון נכון!</strong> המשך לכוון או לחץ על "ירה מקבץ אימות".';
+            }
+        }
+
+        function releaseScrewJam() {
+            playTone('success');
+            zJammed = false;
+            document.getElementById('zeroJamAlert').classList.add('hidden');
+            document.getElementById('zeroJamLine').setAttribute('opacity', '0');
+            progress.ch4.jamSolved = true;
+            markBadgeDone('chk-z-jam');
+            document.getElementById('zeroCoach').innerHTML = '<strong class="text-green-400">ההיתקעות שוחררה!</strong> כעת המשך לאפס את המקבץ למרכז המטרה.';
+            checkCh4Done();
+        }
+
+        function fireZeroVerify() {
+            setCh4StageView('zero');
+            playTone('shot');
+            drawZeroTarget();
+            const dist = Math.hypot(zPoiX - 150, zPoiY - 150);
+            const badge = document.getElementById('zeroStatusBadge');
+            if (dist <= 22) {
+                badge.textContent = 'מאופס ב-15 מ׳ ✓';
+                badge.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-green-600 text-white';
+                progress.ch4.zeroed = true;
+                markBadgeDone('chk-z-ok');
+                checkCh4Done();
+            } else {
+                badge.textContent = 'טרם מאופס – המשך לכוונן';
+                badge.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+            }
+        }
+
+        function checkCh4Done() {
+            if (progress.ch4.jamSolved && progress.ch4.zeroed && !progress.ch4.done) {
+                progress.ch4.done = true;
+                playTone('success');
+                showToast('פרק 4 הושלם – פרק 5 (תקלות והסמכה) נפתח!');
+                updateGlobalProgress();
+            } else {
+                saveState();
+            }
+        }
+
+        function updateOffsetSlider(val) {
+            setCh4StageView('offset');
+            const dist = parseInt(val, 10);
+            const off = 3.8 * (1 - dist / 15) - (dist > 15 ? 0.07 * (dist - 15) : 0);
+            const x = 35 + (dist / 30) * 395;
+            const y = 68 + (dist / 30) * 74;
+
+            document.getElementById('offsetMarkerLine').setAttribute('x1', x);
+            document.getElementById('offsetMarkerLine').setAttribute('x2', x);
+            document.getElementById('offsetBulletDot').setAttribute('cx', x);
+            document.getElementById('offsetBulletDot').setAttribute('cy', y);
+
+            const dirTxt = Math.abs(off) < 0.2 ? '0.0 ס״מ (בול)' : `${off > 0 ? '+' : ''}${off.toFixed(1)} ס״מ (${off > 0 ? 'מעל' : 'מתחת'})`;
+            document.getElementById('offsetLabel').textContent = `${dist} מ׳ | ${dirTxt}`;
+        }
+
+        /* ==================== CHAPTER 5: TROUBLESHOOTING, CHECKLIST, QUIZ & PNG CERT ==================== */
+        function setCh5Tab(tab) {
+            ['ts', 'chk', 'quiz'].forEach(t => {
+                document.getElementById(`ch5-${t}-wrap`).classList.toggle('hidden', t !== tab);
+                document.getElementById(`ch5-tab-${t}`).className = t === tab
+                    ? 'min-h-[38px] rounded-lg text-[11px] font-bold bg-green-600 text-white cursor-pointer'
+                    : 'min-h-[38px] rounded-lg text-[11px] font-bold text-slate-300 cursor-pointer';
+            });
+        }
+
+        const tsData = [
+            { q: '1. הפנס לא נדלק כלל בלחיצה על המתגים:', opts: [{ t: 'להחליף מתגים אחוריים לבד', ok: false }, { t: 'לוודא שראש הפנס מהודק (לא ב-Safe-Off) ובדיקת (+) פנימה', ok: true }] },
+            { q: '2. המתג מגיב לסירוגין באמצע תרגול:', opts: [{ t: 'תסמין מוכר של CR123A חלשה – החלפה קדמית לחדשה', ok: true }, { t: 'להטעין את סוללת ה-CR123A במטען', ok: false }] },
+            { q: '3. אימון שליפות מנרתיק קיידקס מאושר:', opts: [{ t: 'לעטוף את ראש הפנס באיזולירבנד', ok: false }, { t: 'אין לעטוף באיזולירבנד בעבודת נרתיק – מנקים במטלית רכה בלבד', ok: true }] },
+            { q: '4. מטווח איפוס סטטי (ללא נרתיק) והצטברות עופרת:', opts: [{ t: 'שכבת איזו דקה על ראש הפנס בלבד; עופרת מהעדשה תוסר ע״י מו״פ', ok: true }, { t: 'לקרצף את ראש האלומיניום במברשת פלדה', ok: false }] }
+        ];
+
+        function renderTroubleshooting() {
+            document.getElementById('ch5-ts-wrap').innerHTML = tsData.map((sc, i) => `
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-3 space-y-1.5">
+                    <div class="text-xs font-extrabold text-white">${sc.q}</div>
+                    ${sc.opts.map((o, j) => `
+                        <button onclick="ansTS(${i},${j})" id="ts-${i}-${j}" class="w-full min-h-[40px] text-right px-3 py-1.5 rounded-lg text-xs font-semibold bg-panel border border-slate-700 text-slate-200 cursor-pointer">${o.t}</button>
+                    `).join('')}
+                </div>
+            `).join('');
+        }
+
+        function ansTS(i, j) {
+            const ok = tsData[i].opts[j].ok;
+            playTone(ok ? 'success' : 'warn');
+            tsData[i].opts.forEach((_, k) => {
+                const b = document.getElementById(`ts-${i}-${k}`);
+                b.className = 'w-full min-h-[40px] text-right px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ' +
+                    (k === j ? (ok ? 'bg-green-600/25 border-green-500 text-green-200' : 'bg-red-600/25 border-red-500 text-red-200') : 'bg-panel border-slate-800 text-slate-500');
+            });
+        }
+
+        const checklistItems = [
+            'לפני פעילות: וידוא שראש הפנס מהודק ואינו במצב נצרה (Safe-Off).',
+            'בעבודה עם נרתיק קיידקס מאושר: אין לעטוף את ראש הפנס באיזולירבנד.',
+            'לאחר ירי: בדיקת הידוק בורג המסילה וראש הפנס (לא השתחררו מהרתע).',
+            'בטיחות עיניים: לייזר Class 3R ו-LED RG-2 – אין לכוון לעיניים.',
+            'בטיחות סוללה: CR123A חד-פעמית בלבד, אין להטעין או לחמם מעל 60°C.'
+        ];
+
+        function renderRangeChecklist() {
+            document.getElementById('rangeChecklistContainer').innerHTML = checklistItems.map((txt, idx) => {
+                const checked = !!progress.ch5.checklist[idx];
+                return `<button onclick="toggleChecklistItem(${idx})" class="w-full min-h-[44px] flex items-center gap-2.5 text-right px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${checked ? 'bg-green-600/20 border-green-500 text-green-200' : 'bg-panelLight border-slate-800 text-slate-300'}">
+                    <span class="text-sm font-black">${checked ? '☑' : '☐'}</span>
+                    <span>${txt}</span>
+                </button>`;
+            }).join('');
+        }
+
+        function toggleChecklistItem(idx) {
+            playTone('click');
+            progress.ch5.checklist[idx] = !progress.ch5.checklist[idx];
+            renderRangeChecklist();
+            saveState();
+        }
+
+        const quizData = [
+            { q: '1. באיפוס ב-15 מ׳ הפגיעות למטה ושמאלה. לאן מסובבים ב-TLR-8 X G?', opts: ['למעלה וימינה (U/R)', 'למטה ושמאלה (D/L) – לפי POA ("רדוף אחרי הפגיעות")'], ans: 1 },
+            { q: '2. הלייזר נתקע או זז באלכסון בשינוי כוונון גדול. מה עושים?', opts: ['מפעילים יותר כוח על הבורג', 'משחררים מעט נגד השעון את הבורג הנגדי'], ans: 1 },
+            { q: '3. היכן יהיו הפגיעות ב-5 מ׳ וב-25 מ׳ לאחר איפוס ל-15 מ׳?', opts: ['בקרוב מעל הנקודה, ברחוק מתחת לנקודה', 'בקרוב מתחת לנקודה, ברחוק מעל הנקודה'], ans: 0 },
+            { q: '4. כיצד מחליפים סוללת CR123A?', opts: ['החלפה קדמית ללא פירוק – חד-פעמית, (+) פנימה', 'פירוק מהנשק והטענת הסוללה'], ans: 0 },
+            { q: '5. מה עושים עם ה-E-Clip במעבר בין אקדחי גלוק 19 דור 3?', opts: ['מפרקים ומרכיבים מחדש', 'לא נוגעים בה – משחררים בורג עד עצור קל בלבד'], ans: 1 },
+            { q: '6. איזו פעולה מותרת ללוחם ללא אישור מחלקת מו״פ?', opts: ['החלפת מתגים או שימוש בנרתיק פרטי', 'וידוא שחרור Safe-Off וניקוי עדשה במטלית רכה'], ans: 1 }
+        ];
+
+        function renderQuiz() {
+            document.getElementById('quizContainer').innerHTML = quizData.map((item, i) => `
+                <div class="bg-panelLight rounded-xl border border-slate-800 p-3 space-y-1.5">
+                    <div class="text-xs font-extrabold text-white">${item.q}</div>
+                    ${item.opts.map((o, j) => {
+                        const picked = progress.ch5.quizAns[i];
+                        let cls = 'bg-panel border-slate-700 text-slate-200';
+                        if (picked !== undefined) {
+                            const ok = picked === item.ans;
+                            cls = j === picked
+                                ? (ok ? 'bg-green-600/25 border-green-500 text-green-200' : 'bg-red-600/25 border-red-500 text-red-200')
+                                : 'bg-panel border-slate-800 text-slate-500';
+                        }
+                        return `<button onclick="pickQuiz(${i},${j})" id="qz-${i}-${j}" class="w-full min-h-[40px] text-right px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${cls}">${o}</button>`;
+                    }).join('')}
+                </div>
+            `).join('');
+        }
+
+        function pickQuiz(i, j) {
+            progress.ch5.quizAns[i] = j;
+            const ok = j === quizData[i].ans;
+            playTone(ok ? 'click' : 'warn');
+            renderQuiz();
+
+            if (Object.keys(progress.ch5.quizAns).length === quizData.length) {
+                const score = quizData.reduce((s, q, idx) => s + (progress.ch5.quizAns[idx] === q.ans ? 1 : 0), 0);
+                progress.ch5.quizScore = score;
+                if (score >= 5) {
+                    progress.ch5.quizPassed = true;
+                    progress.ch5.done = true;
+                    playTone('success');
+                    document.getElementById('certFormBox').classList.remove('hidden');
+                    updateGlobalProgress();
+                } else {
+                    playTone('warn');
+                    showToast(`ציון ${score}/6 – נדרש לפחות 5/6 למעבר. תקן את השגיאות.`);
+                    saveState();
+                }
+            } else {
+                saveState();
+            }
+        }
+
+        function buildCertHtml(name, team, dateStr) {
+            const pct = Math.round((progress.ch5.quizScore / 6) * 100);
+            const stampHtml = usedInstructorOverride
+                ? `<div class="px-3 py-1.5 rounded-xl bg-amber-500/20 border-2 border-amber-500 text-amber-300 text-xs font-black text-center">הושלם במצב מדריך (קוד 2501)</div>`
+                : `<div class="px-3 py-1.5 rounded-xl bg-green-500/20 border-2 border-green-500 text-green-300 text-xs font-black text-center">הושלם במסלול מודרך מלא ✓</div>`;
+
+            return `
+            <div class="bg-[#0b1220] border-2 border-green-500/60 rounded-2xl p-5 space-y-3.5 shadow-2xl text-right">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <div>
+                        <div class="text-[10px] font-bold text-green-400">תעודת כשירות הדרכה – בקרת מפקד</div>
+                        <div class="text-sm font-black text-white ltr">Streamlight TLR-8® X G | Glock 19 Gen 3</div>
+                    </div>
+                    <div class="text-lg font-black text-green-400 font-mono">${progress.ch5.quizScore}/6 (${pct}%)</div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs bg-slate-900/80 rounded-xl p-3 border border-slate-800">
+                    <div><span class="text-slate-400 block text-[10px]">שם הלוחם:</span><strong class="text-white">${name}</strong></div>
+                    <div><span class="text-slate-400 block text-[10px]">צוות / יחידה:</span><strong class="text-white">${team}</strong></div>
+                    <div class="col-span-2 pt-1 border-t border-slate-800/80"><span class="text-slate-400 text-[10px]">תאריך ושעה: </span><strong class="text-slate-200 font-mono ltr">${dateStr}</strong></div>
+                </div>
+                <div class="space-y-1 text-[11px] text-slate-200">
+                    <div class="font-bold text-slate-400 mb-1">5 שלבי ההדרכה שהושלמו:</div>
+                    <div>✓ 1. מבנה, תצוגה פרוסה וחלקים קריטיים (E-Clip, קפיץ, UNIV-1)</div>
+                    <div>✓ 2. שער בטיחות פריקה, הרכבה מהצד והידוק Finger Tight</div>
+                    <div>✓ 3. תפעול ישיר, Strobe, שחרור Safe-Off והחלפת CR123A (+)</div>
+                    <div>✓ 4. איפוס POA ב-15 מ׳, שחרור היתקעות והיסט מכני (0–30 מ׳)</div>
+                    <div>✓ 5. תחזוקה, תקלות, צ׳ק-ליסט מטווח ומבדק הסמכה</div>
+                </div>
+                ${stampHtml}
+            </div>`;
+        }
+
+        let lastCertDateStr = '';
+
+        function generateCertCard() {
+            const name = document.getElementById('certNameInput').value.trim();
+            const team = document.getElementById('certTeamInput').value.trim();
+            if (!name || !team) {
+                document.getElementById('certFormError').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('certFormError').classList.add('hidden');
+            progress.soldierName = name;
+            progress.soldierTeam = team;
+            saveState();
+
+            const now = new Date();
+            lastCertDateStr = now.toLocaleDateString('he-IL') + ' | ' + now.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+            const html = buildCertHtml(name, team, lastCertDateStr);
+            document.getElementById('certCardInline').innerHTML = html;
+            document.getElementById('certCardFullContainer').innerHTML = html;
+            document.getElementById('certCardWrapper').classList.remove('hidden');
+            playTone('success');
+        }
+
+        /* ==================== NATIVE OFFLINE PNG GENERATOR (1080x1350) ==================== */
+        function downloadCertPNG() {
+            const name = progress.soldierName || document.getElementById('certNameInput').value.trim() || 'לוחם';
+            const team = progress.soldierTeam || document.getElementById('certTeamInput').value.trim() || 'צוות';
+            const dateStr = lastCertDateStr || new Date().toLocaleDateString('he-IL');
+            const pct = Math.round((progress.ch5.quizScore / 6) * 100);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 1080;
+            canvas.height = 1350;
+            const ctx = canvas.getContext('2d');
+
+            // Background
+            ctx.fillStyle = '#0b0f17';
+            ctx.fillRect(0, 0, 1080, 1350);
+
+            // Subtle Grid
+            ctx.strokeStyle = 'rgba(51,65,85,0.2)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < 1080; x += 45) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1350); ctx.stroke(); }
+            for (let y = 0; y < 1350; y += 45) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1080, y); ctx.stroke(); }
+
+            // Main Card Frame
+            ctx.fillStyle = '#111827';
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.roundRect(54, 54, 972, 1242, 36);
+            ctx.fill();
+            ctx.stroke();
+
+            // RTL Text Setup
+            ctx.direction = 'rtl';
+            ctx.textAlign = 'right';
+
+            // Header
+            ctx.fillStyle = '#4ade80';
+            ctx.font = 'bold 30px Heebo, Arial, sans-serif';
+            ctx.fillText('תעודת כשירות הדרכה – בקרת מפקד', 970, 140);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 48px Heebo, Arial, sans-serif';
+            ctx.fillText('Streamlight TLR-8® X G', 970, 208);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 28px Heebo, Arial, sans-serif';
+            ctx.fillText('תצורת Glock 19 דור 3 • סוללת CR123A חד-פעמית', 970, 256);
+
+            // Score Badge on Left
+            ctx.fillStyle = 'rgba(34,197,94,0.18)';
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(110, 115, 210, 120, 20);
+            ctx.fill();
+            ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#4ade80';
+            ctx.font = '900 46px Heebo, Arial, sans-serif';
+            ctx.fillText(`${progress.ch5.quizScore}/6`, 215, 175);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = 'bold 24px Heebo, Arial, sans-serif';
+            ctx.fillText(`ציון ${pct}%`, 215, 215);
+
+            // Divider
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(110, 300); ctx.lineTo(970, 300); ctx.stroke();
+
+            // Soldier Info Box
+            ctx.fillStyle = '#0b1220';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(110, 335, 860, 230, 24);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 24px Heebo, Arial, sans-serif';
+            ctx.fillText('שם הלוחם:', 930, 390);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 36px Heebo, Arial, sans-serif';
+            ctx.fillText(name, 930, 438);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 24px Heebo, Arial, sans-serif';
+            ctx.fillText('צוות / יחידה:', 480, 390);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 36px Heebo, Arial, sans-serif';
+            ctx.fillText(team, 480, 438);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 24px Heebo, Arial, sans-serif';
+            ctx.fillText(`תאריך ושעה:  ${dateStr}`, 930, 525);
+
+            // 5 Completed Stages
+            ctx.fillStyle = '#4ade80';
+            ctx.font = '900 30px Heebo, Arial, sans-serif';
+            ctx.fillText('שלבי ההדרכה המעשיים שהושלמו:', 970, 640);
+
+            const stages = [
+                '✓  1. מבנה, תצוגה פרוסה וחלקים קריטיים (E-Clip, קפיץ, UNIV-1)',
+                '✓  2. שער בטיחות פריקה, הרכבה מהצד והידוק בכוח אצבעות',
+                '✓  3. תפעול ישיר, Strobe, שחרור Safe-Off והחלפת CR123A (+)',
+                '✓  4. איפוס POA ב-15 מ׳, שחרור היתקעות והיסט מכני (0–30 מ׳)',
+                '✓  5. תחזוקה, איתור תקלות, צ׳ק-ליסט מטווח ומבדק הסמכה'
+            ];
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 27px Heebo, Arial, sans-serif';
+            stages.forEach((line, idx) => {
+                ctx.fillText(line, 970, 710 + idx * 66);
+            });
+
+            // Verification Stamp
+            const stampColor = usedInstructorOverride ? '#f59e0b' : '#22c55e';
+            const stampBg = usedInstructorOverride ? 'rgba(245,158,11,0.16)' : 'rgba(34,197,94,0.16)';
+            const stampText = usedInstructorOverride ? 'הושלם במצב מדריך (קוד 2501)' : 'הושלם במסלול מודרך מלא ✓';
+
+            ctx.fillStyle = stampBg;
+            ctx.strokeStyle = stampColor;
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.roundRect(140, 1085, 800, 115, 24);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = stampColor;
+            ctx.font = '900 38px Heebo, Arial, sans-serif';
+            ctx.fillText(stampText, 540, 1156);
+
+            // Export PNG
+            const dataUrl = canvas.toDataURL('image/png');
+            const safeName = name.replace(/[^\u0590-\u05FFa-zA-Z0-9_-]/g, '_');
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = `TLR8XG_Cert_${safeName}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+
+            // Also show preview modal for iOS long-press fallback
+            document.getElementById('pngPreviewImg').src = dataUrl;
+            document.getElementById('pngPreviewModal').classList.remove('hidden');
+            playTone('success');
+        }
+
+        function openCertFullscreen() {
+            document.body.classList.add('cert-fullscreen');
+            document.getElementById('certFullscreenOverlay').classList.remove('hidden');
+        }
+        function closeCertFullscreen() {
+            document.body.classList.remove('cert-fullscreen');
+            document.getElementById('certFullscreenOverlay').classList.add('hidden');
+        }
+
+        /* ==================== CLEAN RECORDING MODE ==================== */
+        let recInterval = null, recStep = 0;
+        function startRecordingMode() {
+            document.body.classList.add('recording-mode');
+            document.getElementById('recBar').classList.remove('hidden');
+            const steps = [
+                { lbl: 'פרק 1: תצוגה פרוסה 3D', fn: () => { switchChapter(1); setExplodeFactor(85, true); } },
+                { lbl: 'פרק 1: הבלטת טבעת E-Clip', fn: () => focusHighLossPart('eclip') },
+                { lbl: 'פרק 2: הרכבה והידוק בכוח אצבעות', fn: () => { switchChapter(2); setTorqueMode('fingertight'); } },
+                { lbl: 'פרק 3: הפעלת אור + לייזר ירוק', fn: () => { switchChapter(3); opsSafeOff = false; opsOn = true; syncBeams(); } },
+                { lbl: 'פרק 4: איפוס POA והיסט מכני', fn: () => { switchChapter(4); setCh4StageView('offset'); updateOffsetSlider(5); } }
+            ];
+            recStep = 0;
+            const run = () => {
+                steps[recStep].fn();
+                document.getElementById('recLabel').textContent = steps[recStep].lbl;
+                recStep = (recStep + 1) % steps.length;
+            };
+            run();
+            recInterval = setInterval(run, 3800);
+        }
+
+        function stopRecordingMode() {
+            clearInterval(recInterval);
+            document.body.classList.remove('recording-mode');
+            document.getElementById('recBar').classList.add('hidden');
+        }
+
+        /* ==================== RESTORE UI FROM SAVED STATE ==================== */
+        function hydrateSavedUI() {
+            if (progress.ch1.eclip) markBadgeDone('chk-eclip');
+            if (progress.ch1.spring) markBadgeDone('chk-spring');
+            if (progress.ch1.univ1) markBadgeDone('chk-univ1');
+            if (progress.ch1.assembled) markBadgeDone('chk-assemble');
+
+            if (progress.ch2.safety) confirmSafetyGate();
+
+            if (progress.ch3.safeReleased) markBadgeDone('chk-ops-safe');
+            if (progress.ch3.pressed) markBadgeDone('chk-ops-press');
+            if (progress.ch3.batSwapped) markBadgeDone('chk-ops-bat');
+
+            if (progress.ch4.jamSolved) markBadgeDone('chk-z-jam');
+            if (progress.ch4.zeroed) markBadgeDone('chk-z-ok');
+
+            if (progress.soldierName) document.getElementById('certNameInput').value = progress.soldierName;
+            if (progress.soldierTeam) document.getElementById('certTeamInput').value = progress.soldierTeam;
+            if (progress.ch5.quizPassed) {
+                document.getElementById('certFormBox').classList.remove('hidden');
+                if (progress.soldierName && progress.soldierTeam) generateCertCard();
+            }
+
+            applyInstructorUI();
+        }
+
+        /* ==================== BOOTSTRAP ==================== */
+        window.onload = function () {
+            const restored = loadState();
+            drawZeroTarget();
+            renderTroubleshooting();
+            renderRangeChecklist();
+            renderQuiz();
+            hydrateSavedUI();
+            updateGlobalProgress();
+            switchChapter(currentChapter);
+            loadThreeScript();
+
+            if (restored) {
+                setTimeout(() => showToast('ההתקדמות שלך שוחזרה אוטומטית ✓'), 500);
+            }
+        };
+
+        window.addEventListener('resize', () => {
+            resizeThree();
+        });
+    </script>
+</body>
+</html>
